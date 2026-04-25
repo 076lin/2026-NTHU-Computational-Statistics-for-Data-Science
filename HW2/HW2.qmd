@@ -1,0 +1,192 @@
+---
+title: "HW2"
+date: today
+date-format: "YYYY MMMM DD"
+format: 
+    typst:
+        papersize: a4
+        margin:
+            top: 2cm
+            bottom: 2cm
+        include-in-header:
+            - text: |
+                #set page(header: align(right)[111020003])
+output: pdf_document
+---
+I have done this assignment without the use of any AI agent or tool.
+```{r}
+set.seed(111020003)
+# Three normally distributed data sets
+d1 <- rnorm(n=500, mean=15, sd=5)
+d2 <- rnorm(n=200, mean=30, sd=5)
+d3 <- rnorm(n=100, mean=45, sd=5)
+
+# Combining them into a composite dataset
+d123 <- c(d1, d2, d3)
+
+# Let’s plot the density function of d123
+plot(density(d123), col="blue", lwd=2, 
+     main = "Distribution 1")
+
+# Add vertical lines showing mean and median
+abline(v=mean(d123))
+abline(v=median(d123), lty="dashed")
+
+```
+
+## 1. Mean and median behavior in skewed distributions
+
+### (a)
+
+```{r}
+set.seed(111020003)
+d1 <- rnorm(n=100, mean=10, sd=10)
+d2 <- rnorm(n=200, mean=40, sd=10)
+d3 <- rnorm(n=500, mean=70, sd=10)
+Distribution_2 <- c(d1, d2, d3)
+plot(density(Distribution_2), col="blue", lwd=2, 
+     main = "Distribution 2")
+abline(v=mean(Distribution_2))
+abline(v=median(Distribution_2), lty="dashed")
+cat("mean of Distribution 2:", mean(Distribution_2),"\n")
+cat("median of Distribution 2:", median(Distribution_2))
+```
+
+### (b) Insights into standard deviations and quartiles
+
+```{r}
+set.seed(111020003)
+Distribution_3 <- rnorm(n=800, mean=15, sd=5)
+plot(density(Distribution_3), col="blue", lwd=2, 
+     main = "Distribution 3")
+abline(v=mean(Distribution_3))
+abline(v=median(Distribution_3), lty="dashed")
+cat("mean of Distribution 3:", mean(Distribution_3),"\n")
+cat("median of Distribution 3:", median(Distribution_3))
+```
+
+### (c)
+
+The mean is more sensitive to outliers than the median.
+
+## 2. Standard Deviations and Quartiles
+
+### (a)
+
+```{r}
+set.seed(111020003)
+rdata <- rnorm(n=2000, mean=0, sd=1)
+plot(density(rdata), col="blue", lwd=2, 
+     main = "rdata")
+abline(v=mean(rdata))
+for(i in -3:3){
+    if(i != 0){
+        abline(v=mean(rdata) + i*sd(rdata), lty="dashed")
+    }
+}
+```
+
+### (b)
+
+```{r}
+set.seed(111020003)
+print("Real quantile of rdata:")
+print(quantile(rdata))
+print("Standardized quantile of rdata:")
+print((quantile(rdata) - mean(rdata)) / sd(rdata))
+```
+
+### (c)
+
+```{r}
+set.seed(111020003)
+new_rdata <- rnorm(n=2000, mean=35, sd=3.5)
+print((quantile(new_rdata) - mean(new_rdata)) / sd(new_rdata))
+```
+The result of points corresponding to the 1st and 3rd quartiles in 2.(b) and 2.(c) are very similar.
+
+### (d)
+
+```{r}
+print((quantile(d123) - mean(d123)) / sd(d123))
+```
+The result of points corresponding to the 1st and 3rd quartiles in d123 and rdata distribution are different.
+
+## 3. Bin Sizes
+
+### (a)
+
+Freedman–Diaconis rule
+It replaces $3.5\sigma$ of Scott's rule with 2 IQR, which is less sensitive than the standard deviation to outliers in data.
+
+### (b)
+
+```{r}
+set.seed(111020003)
+rand_data <- rnorm(800, mean=20, sd=5)
+```
+
+#### i. Sturges’ formula
+
+```{r}
+Sturges <- function(data){
+    h <- log2(length(data)) + 1
+    k <- ceiling((max(data) - min(data)) / h)
+    return(list(h=h,k=k))
+}
+Sturges <- Sturges(rand_data)
+cat("With Sturges's formula, we have rand_data bin width is",Sturges$h,"and there are",Sturges$k,"bins of rand_data.")
+```
+
+#### ii. Scott’s normal reference rule
+
+```{r}
+Scott <- function(data){
+    h <- 3.49 * sd(data) / (length(data)^(1/3))
+    k <- ceiling((max(data) - min(data)) / h)
+    return(list(h=h,k=k))
+}
+Scott <- Scott(rand_data)
+cat("With Scott’s normal reference rule, we have rand_data bin width is",Scott$h,"and there are",Scott$k,"bins of rand_data.")
+```
+
+#### iii.  Freedman-Diaconis’ choice
+
+```{r}
+Freedman_Diaconis <- function(data){
+    h <- (2 * IQR(data)) / (length(data)^(1/3))
+    k <- ceiling((max(data) - min(data)) / h)
+    return(list(h=h,k=k))
+}
+Freedman_Diaconis <- Freedman_Diaconis(rand_data)
+cat("With Freedman-Diaconis’ choice, we have rand_data bin width is",Freedman_Diaconis$h,"and there are",Freedman_Diaconis$k,"bins of rand_data.")
+```
+
+### (c)
+```{r}
+Sturges <- function(data){
+    h <- log2(length(data)) + 1
+    k <- ceiling((max(data) - min(data)) / h)
+    return(list(h=h,k=k))
+}
+Scott <- function(data){
+    h <- 3.49 * sd(data) / (length(data)^(1/3))
+    k <- ceiling((max(data) - min(data)) / h)
+    return(list(h=h,k=k))
+}
+Freedman_Diaconis <- function(data){
+    h <- (2 * IQR(data)) / (length(data)^(1/3))
+    k <- ceiling((max(data) - min(data)) / h)
+    return(list(h=h,k=k))
+}
+set.seed(111020003)
+out_data <- c(rand_data, runif(10, min=40, max=60))
+Sturges_out_data <- Sturges(out_data)
+Scott_out_data <- Scott(out_data)
+Freedman_Diaconis_out_data <- Freedman_Diaconis(out_data)
+cat("With Sturges's formula, we have out_data bin width is",Sturges_out_data$h,".\n")
+cat("With Scott’s normal reference rule, we have out_data bin width is",Scott_out_data$h,".\n")
+cat("With Freedman-Diaconis’ choice, we have out_data bin width is",Freedman_Diaconis_out_data$h,".\n")
+```
+Among the three methods, the Freedman-Diaconis rule is the least sensitive to outliers (its bin width $h$ changes the least).
+Why: The Freedman-Diaconis formula calculates the bin width using the Interquartile Range (IQR). The IQR only measures the spread of the middle 50% of the data, so it remains largely unaffected by extreme values. In contrast, Scott's rule relies on the standard deviation, and Sturges' formula heavily depends on the data range ($\text{max} - \text{min}$), both of which are highly sensitive to outliers.

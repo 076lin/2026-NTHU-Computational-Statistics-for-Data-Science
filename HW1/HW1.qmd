@@ -1,0 +1,56 @@
+---
+title: "HW1"
+author: "111020003"
+date: today
+date-format: "YYYY MMMM DD"
+output: typst
+---
+I have done this assignment without the use of any AI agent or tool.
+```{r}
+df$age[5]
+```
+## 2. What is the fifth lowest age?
+```{r}
+sort(df$age)[5]
+```
+## 3. Extract the five lowest ages together
+```{r}
+head(sort(df$age), 5)
+```
+## 4. Get the five highest ages by first sorting them in decreasing order first
+```{r}
+head(sort(df$age, decreasing = TRUE), 5)
+```
+## 5. What is the average (mean) age?
+```{r}
+mean(df$age)
+```
+## 6. What is the standard deviation of ages?
+```{r}
+sd(df$age)
+```
+## 7. Make a new variable called age_diff, with the difference between each age and the mean age
+```{r}
+age_diff <- df$age - mean(df$age)
+```
+## 8. What is the average “difference between each age and the mean age”?
+```{r}
+mean(age_diff)
+```
+## 9. Visualize the raw data as we did in class:
+
+### (a) histogram
+```{r}
+hist(df$age, main = "Histogram", xlab = "age")
+```
+
+### (b) density plot
+```{r}
+plot(density(df$age), main = "Density Plot", xlab = "age")
+```
+
+### (c) boxplot+stripchart
+```{r}
+boxplot(df$age, horizontal = TRUE)
+stripchart(df$age, method = "stack", add = TRUE)
+```

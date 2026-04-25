@@ -1,0 +1,232 @@
+---
+title: "CSDS HW4"
+date: today
+date-format: "YYYY MMMM DD"
+format: 
+    typst:
+        papersize: a4
+        margin:
+            top: 2cm
+            bottom: 2cm
+        include-in-header:
+            - text: |
+                #set page(header: align(right)[111020003])
+output: pdf_document
+---
+
+# Q1
+
+```{r}
+df <- read.csv("verizon.csv", header = TRUE)
+```
+
+## (a)
+
+### (i)
+
+```{r}
+plot(density(df$Time),
+     main = "Distribution of Verizon's Repair Times", 
+     xlab = "Repair Time (minutes)")
+abline(v = mean(df$Time), col = "red", lwd = 2)
+legend("topright", legend = paste("Mean =", round(mean(df$Time), 2)), col = "red", lty = 1, lwd = 2)
+```
+
+### (ii)
+
+* Null hypothesis $H_0 : \mu = 7.6$
+* Alternative hypothesis $H_A : \mu \neq 7.6$
+
+### (iii)
+
+```{r}
+t_test_result <- t.test(df$Time, mu = 7.6, conf.level = 0.99)
+print(t_test_result)
+```
+
+### (iv)
+
+```{r}
+cat("T-statistic: ", t_test_result$statistic, "\n")
+cat("P-value: ", t_test_result$p.value, "\n")
+```
+
+### (v)
+
+Conclusion: We fail to reject the null hypothesis ($H_0$).
+
+Why:
+
+* P-value approach: The calculated p-value is $0.01053$, which is strictly greater than the specified significance level of $\alpha = 0.01$. Because $p > \alpha$, there is not enough statistical evidence to reject the null hypothesis at the 99% confidence level.
+* Confidence Interval approach: The 99% confidence interval for the true mean repair time is $[7.593524, 9.450495]$. Verizon's claimed mean of $7.6$ falls just inside the lower bound of this interval. Since the claimed value is within the 99% CI, it remains a mathematically plausible value for the true population mean.
+
+### (vi)
+
+Conclusion: We fail to reject the null hypothesis ($H_0$).
+
+Why:
+
+To draw a conclusion directly from the t-statistic, we compare the calculated t-value to the critical t-value for this specific test:
+
+* The Test Conditions: The PUC is using a 99% confidence level, which means the significance level is $\alpha = 0.01$. Because this is a two-tailed test (the alternative hypothesis is $\mu \neq 7.6$), we split that alpha in half ($0.005$ on each tail).
+* The Critical Value: With $1686$ degrees of freedom, the critical t-value for the upper tail is approximately $2.578$. This forms our rejection region: any t-statistic greater than $2.578$ or less than $-2.578$ would lead to rejecting the null hypothesis.
+* The Comparison: T-statistic is $2.5608$. Because $2.5608$ is strictly less than the critical boundary of $2.578$, it does not fall into the rejection region.
+
+## (b)
+
+### (i)
+
+```{r}
+set.seed(111020003)
+ci_boot_mean <- replicate(10000, mean(sample(df$Time, length(df$Time), TRUE)))
+cat("99% confidence interva: (", quantile(ci_boot_mean, 0.005), ", ", quantile(ci_boot_mean, 0.995), ")")
+```
+
+### (ii)
+
+```{r}
+boot_diff <- ci_boot_mean - 7.6
+cat("99% confidence interva: (", quantile(boot_diff, 0.005), ", ", quantile(boot_diff, 0.995), ")")
+```
+
+Because the 99% confidence interval for the difference of means does not contain 0, we reject the null hypothesis at the $\alpha = 0.01$ level. Therefore, the data does not support Verizon's claim.
+
+### (iii)
+
+```{r}
+n <- length(df$Time)
+mu_0 <- 7.6
+set.seed(111020003)
+boot_t <- replicate(10000, {
+  samp <- sample(df$Time, n, replace = TRUE)
+  t_stat <- (mean(samp) - mu_0) / (sd(samp) / sqrt(n))
+  return(t_stat)
+})
+cat("99% CI for Bootstrapped t-statistic: (", 
+    quantile(boot_t, 0.005), ", ", 
+    quantile(boot_t, 0.995), ")\n")
+```
+
+### (iv)
+
+```{r}
+par(mfrow = c(1, 3))
+# 1. Bootstrapped Percentile (Mean)
+hist(ci_boot_mean, main = "Bootstrapped Mean", xlab = "Mean Time", 
+     col = "lightblue", border = "white")
+abline(v = quantile(ci_boot_mean, c(0.005, 0.995)), col = "red", lwd = 2, lty = 2)
+# 2. Bootstrapped Difference of Means
+hist(boot_diff, main = "Difference of Means", xlab = "Mean - 7.6", 
+     col = "lightgreen", border = "white")
+abline(v = quantile(boot_diff, c(0.005, 0.995)), col = "red", lwd = 2, lty = 2)
+# 3. Bootstrapped t-statistic
+hist(boot_t, main = "Bootstrapped t-statistic", xlab = "t-value", 
+     col = "pink", border = "white")
+abline(v = quantile(boot_t, c(0.005, 0.995)), col = "red", lwd = 2, lty = 2)
+par(mfrow = c(1, 1))
+```
+
+### (v)
+
+No, they do not agree. In part (a), the traditional t-test yielded a p-value of 0.01053 and a 99% confidence interval of (7.59, 9.45), which includes 7.6. Therefore, we fail to reject the null hypothesis at the 0.01 significance level. However, all three bootstrapped approaches yield 99% confidence intervals that do not contain the null value, leading us to reject the null hypothesis.
+
+## (c)
+
+### (i)
+
+```{r}
+set.seed(111020003)
+boot_median <- replicate(10000, median(sample(df$Time, length(df$Time), replace = TRUE)))
+cat("99% CI for Bootstrapped Median: (", 
+    quantile(boot_median, 0.005), ", ", 
+    quantile(boot_median, 0.995), ")\n")
+```
+
+### (ii)
+
+```{r}
+boot_diff_median <- boot_median - 3.5
+cat("99% CI for Bootstrapped Difference of Medians: (", 
+    quantile(boot_diff_median, 0.005), ", ", 
+    quantile(boot_diff_median, 0.995), ")\n")
+```
+
+### (iii)
+
+```{r}
+par(mfrow = c(1, 2))
+hist(boot_median, main = "Bootstrapped Median", xlab = "Median Time", 
+     col = "lightblue", border = "white")
+abline(v = quantile(boot_median, c(0.005, 0.995)), col = "red", lwd = 2, lty = 2)
+hist(boot_diff_median, main = "Difference of Medians", xlab = "Median - 3.5", 
+     col = "lightgreen", border = "white")
+abline(v = quantile(boot_diff_median, c(0.005, 0.995)), col = "red", lwd = 2, lty = 2)
+par(mfrow = c(1, 1))
+```
+
+### (iv)
+
+### (iv) Conclusion
+
+**Conclusion:** Based strictly on the empirical results of this bootstrap simulation, we fail to reject the null hypothesis. However, from a theoretical standpoint, we should be highly cautious about the reliability of this conclusion.
+
+**Why:**
+
+1. **Empirical Finding:** The 99% confidence interval for the bootstrapped median is (3.18, 3.93). Because Verizon's claimed median of 3.5 minutes falls well within this interval, it remains a statistically plausible value for the true population median at the 1% significance level. The bootstrapped difference of medians interval would also contain 0. Therefore, the data appears to support Verizon's claim.
+2. **Theoretical Limitation:** Despite the empirical result, the standard (naive) bootstrap is known to be problematic and mathematically inconsistent when applied to the median. Unlike the mean, the median is not a smooth function of the data. Bootstrapping involves sampling with replacement, which creates many tied values in the resampled datasets. This causes the bootstrap distribution of the median to be highly discrete and jagged, failing to converge to the true asymptotic distribution. Therefore, while our calculated interval supports the company's claim, the testing method itself is inherently flawed for this specific statistic.
+
+# Q2
+
+```{r}
+library(compstatslib)
+plot_t_test(diff = 0.3, sd = 2.9, n = 50, alpha = 0.05, error_matrix = TRUE)
+```
+
+## (a)
+
+```{r}
+#| warning: false
+plot_t_test(diff = 1.5, sd = 2.9, n = 50, alpha = 0.05, error_matrix = TRUE)
+```
+
+* Error Type: Systematic error.
+* Affected Parameter: $diff$. Because younger consumers typically have higher usage times, the sample mean difference is artificially inflated.
+* Effect on Power: Increases. The artificially larger difference shifts the alternative distribution to the right, causing the statistical power to falsely jump to 0.98.
+* More Likely Error: Type I Error (False Positive). We are highly likely to incorrectly conclude that the general population's usage has increased, when this effect is actually isolated to just the younger demographic.
+
+*Disclaimer on Standard Deviation ($sd$) for Scenario (a): It is important to note that correcting this sampling bias (by including the missing older customers) could cause the actual standard deviation ($sd$) to either increase or decrease. According to the Law of Total Variance, the combined variance depends on both the within-group variances and the between-group variance. While adding a demographic with a different mean increases between-group variance, if the older group has a much smaller variance in usage time, mixing them in could heavily dilute the overall variance, resulting in a smaller final $sd$.Because the exact change in $sd$ is mathematically indeterminate without the actual data, this simulation specifically focuses on the undisputed directional shift: the artificial inflation of the sample mean ($diff$), which is the primary driver of the increased Type I Error.*
+
+## (b)
+
+```{r}
+plot_t_test(diff = 0.3, sd = 2.9, n = 30, alpha = 0.05, error_matrix = TRUE)
+```
+
+* Error Type: Neither (it simply increases random error). Removing invalid data is a necessary data-cleaning procedure; since these individuals are otherwise identical to the rest, removing them does not introduce systematic bias.
+* Affected Parameter: $n$. The sample size is reduced from 50 to 30.
+* Effect on Power: Decreases. A smaller sample size increases the standard error, making the distributions wider and dropping the power to 0.14.
+* More Likely Error: Type II Error (False Negative). With a smaller sample, we have less statistical evidence to detect a true difference, causing the Type II error rate to increase to 0.86.
+
+## (c)
+
+```{r}
+plot_t_test(diff = 0.3, sd = 2.9, n = 50, alpha = 0.1, error_matrix = TRUE)
+```
+
+* Error Type: Neither. Adjusting the confidence level is a deliberate change to the analytical decision threshold, not a flaw in data collection or measurement.
+* Affected Parameter: $\alpha$. The significance level is increased from 0.05 to 0.10.
+* Effect on Power: Increases. Lowering the burden of proof makes it easier to reject the null hypothesis, raising the power to 0.29.
+* More Likely Error: Type I Error. By explicitly raising $\alpha$, we directly increase the probability of falsely rejecting a true null hypothesis to 0.1.
+
+## (d)
+
+```{r}
+plot_t_test(diff = 0.1, sd = 1.5, n = 50, alpha = 0.05, error_matrix = TRUE)
+```
+
+* Error Type: Systematic error (specifically, measurement/aggregation bias).
+* Affected Parameters: Both $diff$ and $sd$. Taking a 5-day weekday average mathematically compresses the daily variance, which is simulated here as a reduction in $sd$. Furthermore, by missing the extreme weekend usage of younger consumers and over-reporting older users, the overall signal (the true mean difference, $diff$) is distorted and likely diluted.
+* Effect on Power: Decreases. In this specific simulation scenario, because the flawed measurement method shrinks the observable difference ($diff$) more than the reduction in standard error can compensate for, the statistical power drops.
+* More Likely Error: Type II Error (False Negative). By masking the true usage patterns (especially the weekend peaks), the actual effect is hidden, increasing the likelihood of failing to detect a true difference (Type II error rate increases).
+
+*Disclaimer on Standard Deviation ($sd$) for Scenario (d): It is important to acknowledge that correcting this measurement error could mathematically cause the true $sd$ and $diff$ to either increase or decrease, depending on the exact ratio of younger to older users and their specific weekend variance. For instance, while averaging weekdays artificially compresses variance, adding highly erratic weekend data back in could drastically increase the true population $sd$.Because the exact post-correction parameters are indeterminate without raw data, this simulation ($diff = 0.1$, $sd = 1.5$) is specifically constructed to illustrate a highly plausible outcome where measurement bias dilutes the true effect, thereby demonstrating the directional risk of a Type II Error.*

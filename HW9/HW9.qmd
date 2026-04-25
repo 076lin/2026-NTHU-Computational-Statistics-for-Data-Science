@@ -1,0 +1,311 @@
+---
+title: "CSDS HW9"
+date: today
+date-format: "YYYY MMMM DD"
+format: 
+    typst:
+        papersize: a4
+        margin:
+            top: 2cm
+            bottom: 2cm
+        include-in-header:
+            - text: |
+                #set page(header: align(right)[111020003])
+output: pdf_document
+---
+
+# Q1
+
+## (a)
+
+I expect Scenario 1 to have a stronger $R^2$.
+
+Reasoning: Both scenarios share the same steep slope, meaning the explained variance ($SSR$) is relatively similar. However, Scenario 1 has a narrowly dispersed set of points, which means the data points cluster tightly around the regression line, resulting in a much smaller unexplained error ($SSE$). Since $R^2$ represents the proportion of total variance explained by the model ($R^2 = 1 - \frac{SSE}{SST}$), a smaller $SSE$ naturally leads to a higher $R^2$ value.
+
+## (b)
+
+I expect Scenario 3 to have a stronger $R^2$.
+
+Reasoning: The underlying logic remains the same as above. Although both scenarios have a shallow slope (resulting in a generally lower $SSR$ compared to scenarios 1 and 2), Scenario 3's narrow dispersion strictly reduces the residual errors ($SSE$). With less random noise in the data, the regression model can explain a larger relative proportion of the variance, thus yielding a stronger $R^2$ than the widely dispersed Scenario 4.
+
+## (c)
+
+* $SSE$: Scenario 2 is bigger. Wide dispersion directly translates to larger vertical distances (residuals) between the data points and the regression line.
+* $SSR$: They are roughly similar. This assumes that "widely dispersed" refers strictly to the vertical noise (variance of the error term) while the horizontal spread of the predictor variable $\sum(x_i - \bar{x})^2$ is held constant. Since $SSR$ is driven by the slope and the variance of $X$ ($SSR = \hat{\beta}_1^2 \sum(x_i - \bar{x})^2$), it remains largely unaffected by the added vertical dispersion in Scenario 2.
+* $SST$: Scenario 2 is bigger. Since Total Variance is the sum of explained and unexplained variance ($SST = SSR + SSE$), and the $SSE$ increases significantly in Scenario 2 while $SSR$ remains relatively stable, the overall $SST$ must be larger.
+
+## (d)
+
+* $SSE$: Scenario 4 is bigger. Similar to the previous comparison, wider dispersion introduces more noise, resulting in larger residual errors.
+* $SSR$: They are roughly similar. Following the same logic as above, both scenarios share the same shallow slope and (presumably) the same variance in $X$. The wider dispersion in Scenario 4 only inflates the vertical residuals ($SSE$) without systematically altering the explained variance ($SSR$). Therefore, the $SSR$ values will be comparable, though smaller in magnitude than those in Scenarios 1 and 2 due to the shallower slope.
+* $SST$: Scenario 4 is bigger. Because $SSR$ is held relatively constant and $SSE$ is much larger due to the wide dispersion, the sum of these components ($SST$) is inherently larger in Scenario 4.
+
+# Q2
+
+```{r}
+df <- read.csv("programmer_salaries.txt", sep="\t")
+```
+
+## (a)
+
+```{r}
+model <- lm(Salary ~ Experience + Score + Degree, df)
+summary(model)
+```
+
+The first 5 values of $\hat{y}$
+
+```{r}
+model$fitted.values[1:5]
+```
+
+The first 5 values of $\epsilon$
+
+```{r}
+model$residuals[1:5]
+```
+
+## (b)
+
+### (i)
+
+```{r}
+X <- as.matrix(cbind(Intercept = 1, df[, c("Experience", "Score", "Degree")]))
+```
+
+### (ii)
+
+```{r}
+y <- as.vector(df$Salary)
+```
+
+### (iii)
+
+```{r}
+beta_hat <- solve(t(X) %*% X) %*% t(X) %*% y
+print(beta_hat)
+```
+
+### (iv)
+
+The first 5 values of $\hat{y}$
+
+```{r}
+y_hat <- X %*% beta_hat
+head(y_hat, 5)
+```
+
+The first 5 values of $\epsilon$
+
+```{r}
+res <- y - y_hat
+head(res, 5)
+```
+
+### (v)
+
+```{r}
+y_bar <- mean(y)
+SSE <- sum(res^2)
+SSR <- sum((y_hat - y_bar)^2)
+SST <- sum((y - y_bar)^2)
+print(c(SSR = SSR, SSE = SSE, SST = SST))
+```
+
+## (c)
+
+### (i)
+
+I use following two different method to compute $R^2$.
+
+1. $R^2 = 1 - \frac{SSE}{SST}$
+2. $R^2 = \frac{SSR}{SST}$
+
+```{r}
+R2_method1 <- 1 - (SSE / SST)
+R2_method2 <- SSR / SST
+print(c(Method1 = R2_method1, Method2 = R2_method2))
+```
+
+### (ii)
+
+$R^2 = \text{correlation}(Y, \hat{Y})$
+
+```{r}
+print(cor(y, y_hat)^2)
+```
+
+# Q3
+
+```{r}
+auto <- read.table("auto-data.txt", header=FALSE, na.strings = "?")
+names(auto) <- c("mpg", "cylinders", "displacement", "horsepower", "weight", 
+                 "acceleration", "model_year", "origin", "car_name")
+```
+
+## (a)
+
+### (i & ii)
+
+```{r}
+#| warning = FALSE
+library(corrplot)
+numeric_vars <- auto[, sapply(auto, is.numeric)]
+cor_matrix <- round(cor(numeric_vars, use = "pairwise.complete.obs"), 2)
+print(cor_matrix)
+corrplot.mixed(cor_matrix, lower = 'pie', upper = 'number', order = 'hclust', tl.pos = "lt", tl.cex = 0.8, tl.srt = 45, tl.col = "black", number.cex = 0.9)
+```
+
+### (iii)
+
+```{r}
+#| warning = FALSE
+library(ggplot2)
+library(gridExtra)
+
+
+# 1. MPG vs Displacement
+p1 <- ggplot(auto, aes(x = displacement, y = mpg)) +
+  geom_point(alpha = 0.5) +
+  # red line: assume is linear relation
+  geom_smooth(method = "lm", color = "red", se = FALSE, linetype = "dashed") + 
+  # blue line: real non linear trend
+  geom_smooth(method = "loess", color = "blue", se = FALSE, linewidth = 1) +
+  theme_minimal() +
+  labs(title = "MPG vs Displacement")
+p1
+
+# 2. MPG vs Horsepower
+p2 <- ggplot(auto, aes(x = horsepower, y = mpg)) +
+  geom_point(alpha = 0.5) +
+  geom_smooth(method = "lm", color = "red", se = FALSE, linetype = "dashed") +
+  geom_smooth(method = "loess", color = "blue", se = FALSE, linewidth = 1) +
+  theme_minimal() +
+  labs(title = "MPG vs Horsepower")
+p2
+
+# 3. MPG vs Weight
+p3 <- ggplot(auto, aes(x = weight, y = mpg)) +
+  geom_point(alpha = 0.5) +
+  geom_smooth(method = "lm", color = "red", se = FALSE, linetype = "dashed") +
+  geom_smooth(method = "loess", color = "blue", se = FALSE, linewidth = 1) +
+  theme_minimal() +
+  labs(title = "MPG vs Weight")
+p3
+```
+
+When look at the mpg row/column in the correlation matrix, you will see strong inverse (negative) relationships with cylinders ($\approx -0.78$), displacement ($\approx -0.80$), horsepower ($\approx -0.78$), and weight ($\approx -0.83$). You will also see a moderate positive relationship with model_year($\approx 0.58$), origin($\approx 0.56$) and acceleration($\approx 0.42$).
+
+### (iv)
+
+If you plot scatterplots (e.g., plot(auto$displacement, auto$mpg)), you will notice that the relationships between mpg and variables like displacement, horsepower, and weight are curvilinear. As weight or horsepower increases, mpg decreases rapidly at first, but then levels out (resembling an inverse $1/x$ curve or a decaying exponential) rather than following a strict straight line.
+
+### (v)
+
+```{r}
+cor_matrix[lower.tri(cor_matrix, diag = TRUE)] <- NA
+high_cor <- which(cor_matrix > 0.7, arr.ind = TRUE)
+cat("--- highly correlated pairs ---\n")
+for(k in 1:nrow(high_cor)) {
+    idx <- high_cor[k, ]
+    cat(k,colnames(numeric_vars)[idx[1]], ",", colnames(numeric_vars)[idx[2]], "\n")
+}
+```
+
+## (b)
+
+```{r}
+regr <- lm(mpg ~ . -origin - car_name + factor(origin), data = auto)
+summary(regr)
+```
+
+### (i)
+
+```{r}
+coef_matrix <- summary(regr)$coefficients
+p_values <- coef_matrix[, 4]
+sig_vars <- p_values[p_values < 0.01 & names(p_values) != "(Intercept)"]
+cat("--- Variables with p-value < 0.01 ---\n", names(sig_vars))
+```
+
+At the 1% significance level (p-value < 0.01), the independent variables that demonstrate a statistically significant relationship with fuel efficiency (mpg) are displacement, weight, model year, and origin.
+
+Regarding the categorical variable for origin, the linear regression model automatically utilizes 'USA' (category 1) as the baseline reference group. The output indicates that both factor(origin)2 (Europe) and factor(origin)3 (Japan) are highly significant. This demonstrates that the average mpg of both European and Japanese vehicles differs significantly from that of American vehicles, assuming all other factors remain constant. Therefore, the vehicle's origin is a valid and significant predictor in this model.
+
+### (ii)
+
+No, it is not. The independent variables are measured in entirely different units. For example, a 1-unit increase in weight means adding one pound to the car, while a 1-unit increase in model_year means advancing time by one entire year. Because the scales are vastly different, a larger raw coefficient does not necessarily mean the variable is "more effective" or more important.
+
+## (c)
+
+### (i)
+
+```{r}
+auto_std <- auto
+continuous_vars <- c("mpg", "cylinders", "displacement", "horsepower", "weight", "acceleration", "model_year")
+auto_std[continuous_vars] <- scale(auto[continuous_vars])
+regr_std <- lm(mpg ~ . -origin - car_name + factor(origin), data = auto_std)
+summary(regr_std)
+```
+
+1. Are these slopes easier to compare?
+
+Mathematically, yes. By fully standardizing the continuous variables, we transform all coefficients into standardized Beta weights. This removes the original units (e.g., pounds, cubic inches, years) and replaces them with standard deviations. Now, the slopes represent the expected change in mpg (in standard deviations) for a one-standard-deviation increase in a given predictor. This allows us to directly compare the magnitude of the coefficients to determine which variable has the strongest statistical effect on the variance of mpg.
+
+However, practically and philosophically, there is a trade-off. While standardizing makes the variables mathematically comparable, it sacrifices intuitive interpretability, especially for variables with natural, universally understood scales like model_year. For instance, interpreting the effect of a "one-standard-deviation increase in time (e.g., 3.6 years)" is highly unintuitive compared to "one year." Therefore, while standardized coefficients are excellent for ranking variable importance, unstandardized coefficients remain superior for practical, real-world interpretation.
+
+2. Note on Standardizing the Categorical Variable (origin):
+
+We should not standardize the categorical variable origin (or its resulting dummy variables). Standardizing continuous variables is logical because it translates varying units into standard deviation metrics. However, dummy variables are binary (0 or 1), representing strict group membership (e.g., 1 if the car is European, 0 otherwise).
+
+If we were to standardize a dummy variable, its coefficient would represent the expected change in mpg for a "one-standard-deviation increase in being European." This concept is practically and logically meaningless. Therefore, the best practice is to standardize only the continuous predictors while leaving the dummy variables in their original binary form. This approach preserves their clear, intuitive interpretation: the average difference in mpg between the specified region and the baseline group (USA).
+
+### (ii)
+
+```{r}
+coef_matrix <- summary(regr)$coefficients
+p_values <- coef_matrix[, 4]
+non_sig_vars <- names(p_values)[p_values > 0.01 & names(p_values) != "(Intercept)"]
+cat("--- Non-significant variables in the original multiple regression ---\n", non_sig_vars, "\n")
+cat("--- New P-values from individual regressions ---\n")
+for (var in non_sig_vars) {
+  formula_str <- paste("mpg ~", var)
+  mod_ind <- lm(as.formula(formula_str), data = auto)
+  new_p_val <- summary(mod_ind)$coefficients[2, 4]
+  is_sig <- ifelse(new_p_val < 0.01, "Yes (Significant)", "No")
+  cat(sprintf("Variable %-15s : P-value = %10.2e | Significant? %s\n", var, new_p_val, is_sig))
+}
+```
+
+Using an automated approach to filter the original multiple regression model, we identified that cylinders, displacement, horsepower, and acceleration possessed p-values greater than 0.01. This indicated they were not statistically significant predictors when evaluated alongside all other variables.
+
+However, when we regress mpg over each of these non-significant independent variables individually, all of them become highly significant (p < 0.01).
+
+This dramatic shift confirms the presence of severe multicollinearity, which was initially observed during our exploratory data analysis. Because these engine specifications carry highly overlapping information (e.g., vehicles with higher horsepower inherently have larger engine displacements and greater weight), their independent explanatory power is diminished and obscured in the multiple regression model. Yet, when isolated in simple linear regressions, each proves to be a strong, significant predictor of fuel efficiency.
+
+
+### (iii)
+
+```{r}
+plot(regr$fitted.values, regr$residuals, 
+     main = "Residuals vs Fitted", 
+     xlab = "Fitted mpg", 
+     ylab = "Residuals", 
+     pch = 16, col = rgb(0, 0, 0, 0.5))
+abline(h = 0, col = "red", lwd = 2, lty = 2) 
+lines(lowess(regr$fitted.values, regr$residuals), col = "blue", lwd = 2) 
+qqnorm(regr$residuals, 
+       main = "Normal Q-Q Plot", 
+       pch = 16, col = rgb(0, 0, 0, 0.5))
+qqline(regr$residuals, col = "red", lwd = 2)
+```
+
+To evaluate the model's assumptions, we plotted both the Residuals vs. Fitted values (scatter plot) and a Normal Q-Q plot.
+
+1. Are they centered around zero?
+Yes. By the mathematical definition of Ordinary Least Squares (OLS), the mean of the residuals is exactly zero. Visually, the scatter plot confirms that the residuals are distributed around the horizontal zero line. However, a localized trend line (LOESS) reveals a distinct U-shaped pattern rather than a purely random scatter. This indicates that while centered at zero on average, the model fails to capture some non-linear relationships, tending to under-predict the mpg at both the extreme low and high ends of the fitted values.
+
+2. Are they normally distributed?
+Not perfectly. While the Normal Q-Q plot shows that the residuals closely follow the theoretical red line in the middle quantiles (suggesting normality for average vehicles), there is a significant deviation at the upper right tail. The points curve upwards away from the reference line, indicating a right-skewed distribution. This means our model occasionally produces exceptionally large positive errors, struggling to accurately predict vehicles with exceptionally high fuel efficiency.
+
+In summary, the residuals are centered around zero but violate the strict assumptions of perfect linearity and normal distribution.

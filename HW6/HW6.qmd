@@ -1,0 +1,195 @@
+---
+title: "CSDS HW6"
+date: today
+date-format: "YYYY MMMM DD"
+format: 
+    typst:
+        papersize: a4
+        margin:
+            top: 2cm
+            bottom: 2cm
+        include-in-header:
+            - text: |
+                #set page(header: align(right)[111020003])
+output: pdf_document
+---
+
+# Q1
+
+```{r}
+pls_media_1 <- read.csv("pls-media1.csv")
+pls_media_2 <- read.csv("pls-media2.csv")
+pls_media_3 <- read.csv("pls-media3.csv")
+pls_media_4 <- read.csv("pls-media4.csv")
+```
+
+## (a)
+
+```{r}
+cat("Means of viewers’ intentions to share pls-media1:", mean(pls_media_1$INTEND.0), "\n")
+cat("Means of viewers’ intentions to share pls-media2:", mean(pls_media_2$INTEND.0), "\n")
+cat("Means of viewers’ intentions to share pls-media3:", mean(pls_media_3$INTEND.0), "\n")
+cat("Means of viewers’ intentions to share pls-media4:", mean(pls_media_4$INTEND.0), "\n")
+```
+
+## (b)
+
+```{r}
+#| warning = FALSE
+library(ggplot2)
+library(dplyr)
+pls_media_1$MediaType <- "1_Video_Anim_Audio"
+pls_media_2$MediaType <- "2_Video_Pic_Audio"
+pls_media_3$MediaType <- "3_Web_Pic_Text"
+pls_media_4$MediaType <- "4_Web_TextOnly"
+df1 <- pls_media_1[, c("INTEND.0", "MediaType")]
+df2 <- pls_media_2[, c("INTEND.0", "MediaType")]
+df3 <- pls_media_3[, c("INTEND.0", "MediaType")]
+df4 <- pls_media_4[, c("INTEND.0", "MediaType")]
+all_data <- rbind(df1, df2, df3, df4)
+mean_data <- all_data %>% group_by(MediaType) %>% summarise(mean_val = mean(INTEND.0, na.rm = TRUE))
+ggplot(all_data, aes(x = INTEND.0, fill = MediaType)) +
+  geom_bar(alpha = 0.8, color = "black") +
+  geom_vline(data = mean_data, aes(xintercept = mean_val), 
+             color = "red", size = 1.2) +  
+  facet_wrap(~ MediaType, ncol = 1) + 
+  scale_x_continuous(breaks = 1:7) +
+  labs(title = "Distribution and Mean of Intention to Share by Media Type",
+       subtitle = "Bar charts showing frequency of each score. Red line indicates the mean.",
+       x = "Intention to Share (INTEND.0) (1-7 Scale)",
+       y = "Count (Number of Viewers)") +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+## (c)
+
+Yes, I feel that media type makes a difference on intention to share. Video [pictures + audio] have lower score than other three types.
+
+# Q2
+
+## (a)
+
+* Null Hypothesis ($H_0$): Mean of intention to share are same to four different media types.
+* Alternative Hypothesis ($H_A$): At least one media type has a different mean intention to share.
+
+## (b)
+
+```{r}
+grand_mean <- mean(all_data$INTEND.0, na.rm = TRUE)
+N <- nrow(all_data)
+k <- length(unique(all_data$MediaType))
+group_stats <- all_data %>%
+  group_by(MediaType) %>%
+  summarise(
+    n = n(),
+    mean = mean(INTEND.0, na.rm = TRUE),
+    var = var(INTEND.0, na.rm = TRUE)
+  )
+SSTR <- sum(group_stats$n * (group_stats$mean - grand_mean)^2)
+df_TR <- k - 1
+MSTR <- SSTR / df_TR
+SSE <- sum((group_stats$n - 1) * group_stats$var)
+df_E <- N - k
+MSE <- SSE / df_E
+F_stat <- MSTR / MSE
+p_value <- 1 - pf(F_stat, df1 = df_TR, df2 = df_E)
+cat("MSTR:", MSTR, "\n")
+cat("MSE:", MSE, "\n")
+cat("F-statistic:", F_stat, "\n")
+cat("p-value:", p_value, "\n")
+```
+
+We have p-value: 0.05289015 that we can not reject null hypothesis.
+
+## (c)
+
+```{r}
+anova_model <- aov(INTEND.0 ~ MediaType, data = all_data)
+summary(anova_model)
+```
+
+## (d)
+
+```{r}
+TukeyHSD(anova_model)
+```
+
+None of the pairs have a p-value smaller than 0.05. Therefore, we conclude that there are no significant differences between any pair of media types.
+
+## (e)
+
+### (i) Independence
+
+Because four alternative media is shown to a different group of randomly assigned people. It satisfies the independence assumption.
+
+### (ii) Normality
+
+```{r}
+qqnorm(pls_media_1$INTEND.0, datax = FALSE, main = "pls_media_1 Normal Q-Q Plot")
+qqline(pls_media_1$INTEND.0, qtype = 1)
+qqnorm(pls_media_2$INTEND.0, datax = FALSE, main = "pls_media_2 Normal Q-Q Plot")
+qqline(pls_media_2$INTEND.0, qtype = 1)
+qqnorm(pls_media_3$INTEND.0, datax = FALSE, main = "pls_media_3 Normal Q-Q Plot")
+qqline(pls_media_3$INTEND.0, qtype = 1)
+qqnorm(pls_media_4$INTEND.0, datax = FALSE, main = "pls_media_4 Normal Q-Q Plot")
+qqline(pls_media_4$INTEND.0, qtype = 1)
+```
+
+By QQ-plot, we can know that these data are not follow normality assumption.
+
+### (iii) Homogeneity of Variance
+
+```{r}
+sd(pls_media_1$INTEND.0)
+sd(pls_media_2$INTEND.0)
+sd(pls_media_3$INTEND.0)
+sd(pls_media_4$INTEND.0)
+```
+As we can see these data might not fit assumption of homogeneity of variance.
+
+# Q3
+
+## (a)
+
+* Null Hypothesis ($H_0$): Median of intention to share are same to four different media types.
+* Alternative Hypothesis ($H_A$): At least one media type has a different median intention to share.
+
+## (b)
+
+```{r}
+all_data$Rank <- rank(all_data$INTEND.0)
+rank_stats <- all_data %>%
+  group_by(MediaType) %>%
+  summarise(n_j = n(), R_j = sum(Rank))
+N <- nrow(all_data)
+sum_part <- sum(rank_stats$R_j^2 / rank_stats$n_j)
+H_manual <- (12 / (N * (N + 1)) * sum_part) - 3 * (N + 1)
+cat("Manual Kruskal-Wallis H:", H_manual, "\n")
+df_H <- length(unique(all_data$MediaType)) - 1
+p_value_H <- 1 - pchisq(H_manual, df = df_H)
+cat("p-value of H:", p_value_H, "\n")
+tie_counts <- table(all_data$INTEND.0)
+C <- 1 - sum(tie_counts^3 - tie_counts) / (N^3 - N)
+H_adjusted <- H_manual / C
+cat("Tied adjust coefficient C:", C, "\n")
+cat("Adjsted Manual Kruskal-Wallis H_adjusted:", H_adjusted, "\n")
+adjsted_p_value_H <- 1 - pchisq(H_adjusted, df = df_H)
+cat("Adjusted p-value of H:", adjsted_p_value_H, "\n")
+```
+As we can see, we have p-value smaller than 0.05. Therefore, we reject null hypothesis.
+
+## (c)
+
+```{r}
+k_test <- kruskal.test(INTEND.0 ~ MediaType, data = all_data)
+print(k_test)
+```
+
+## (d)
+
+```{r}
+library(FSA)
+dunn_results <- dunnTest(INTEND.0 ~ MediaType, data = all_data, method = "bonferroni")
+print(dunn_results)
+```

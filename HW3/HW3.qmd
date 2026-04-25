@@ -1,0 +1,249 @@
+---
+title: "CSDS HW3"
+date: today
+date-format: "YYYY MMMM DD"
+format: 
+    typst:
+        papersize: a4
+        margin:
+            top: 2cm
+            bottom: 2cm
+        include-in-header:
+            - text: |
+                #set page(header: align(right)[111020003])
+output: pdf_document
+---
+I have done this assignment without the use of any AI agent or tool
+
+# Q1
+
+## (a)
+
+```{r}
+set.seed(111020003)
+norm <- rnorm(n=10000, mean=940, sd=190)
+rnorm_std <- (norm - mean(norm)) / sd(norm)
+```
+
+Note: In the R code, we standardize the empirical data using the sample mean ($\bar{x}$) and sample standard deviation ($s$). The mathematical derivation below demonstrates the theoretical expectation using population parameters ($\mu$ and $\sigma$).
+
+### (i)
+
+We expect that mean of rnorm_std is 0 and standard deviation of rnorm_std is 1.
+
+Let $X \sim \mathbb{N}(\mu = 940, \sigma = 190)$ , and 
+$Z = \frac{X - \mu}{\sigma}$.
+
+Then, we have:
+$$
+\begin{align*}
+\mathbb{E}[Z] &= \mathbb{E} \left[\frac{X - \mu}{\sigma}\right] \\
+&= \frac{1}{\sigma} \left(\mathbb{E}[X] - \mu \right) \\
+&= \frac{1}{ \sigma} \left(\mu - \mu \right) \\
+&= 0
+\end{align*}
+$$
+$$
+\begin{align*}
+Var(Z) &= Var\left(\frac{X - \mu}{\sigma}\right)\\
+&= \frac{1}{\sigma^2}Var(X - \mu)\\
+&= \frac{1}{\sigma^2}Var(X)\\
+&= \frac{1}{\sigma^2} \times \sigma^2\\
+&= 1 \implies \sigma_{Z} = \sqrt{1} = 1
+\end{align*}
+$$
+Through mathematical derivation, we expect the standardized mean to be 0 and the standard deviation to be 1.
+
+### (ii)
+
+Because $X \sim \mathbb{N}(\mu = 940, \sigma = 190)$, we have cumulative distribution function of X is 
+$F_{X}(x) = \Phi\left(\frac{x-\mu}{\sigma}\right)$.
+
+Then, we try to find out cumulative distribution function of Z:
+$$
+\begin{align*}
+F_{Z}(z) &=  P\left(Z < z\right)\\
+&= P\left(\frac{X-\mu}{\sigma} < z\right)\\
+&= P(X < \mu + z\sigma)\\
+&= \Phi\left(\frac{\mu + z\sigma -\mu}{\sigma}\right)\\
+&= \Phi\left(z\right) \text{, which is cumulative distribution function of } \mathbb{N}(\mu = 0, \sigma = 1)
+\end{align*}
+$$
+Therefore, we know that $Z \sim \mathbb{N}(\mu = 0, \sigma = 1)$. 
+Z is a standard normal distribution, so we expect it to be a symmetric bell shape.
+
+### (iii)
+
+Standard Normal Distribution
+
+## (b)
+
+### (i)
+
+Let `minday` be a random variable X and $Z = \frac{X - \mu}{\sigma}$.
+$$
+\begin{align*}
+\mathbb{E}[Z] &= \mathbb{E} \left[\frac{X - \mu}{\sigma}\right] \\
+&= \frac{1}{\sigma} \left(\mathbb{E}[X] - \mu \right) \\
+&= \frac{1}{ \sigma} \left(\mu - \mu \right) \\
+&= 0
+\end{align*}
+$$
+$$
+\begin{align*}
+Var(Z) &= Var\left(\frac{X - \mu}{\sigma}\right)\\
+&= \frac{1}{\sigma^2}Var(X - \mu)\\
+&= \frac{1}{\sigma^2}Var(X)\\
+&= \frac{1}{\sigma^2} \times \sigma^2\\
+&= 1 \implies \sigma_{Z} = \sqrt{1} = 1
+\end{align*}
+$$
+Through mathematical derivation, we expect the standardized mean to be 0 and the standard deviation to be 1.
+
+### (ii)
+
+```{r}
+bookings <- read.table("first_bookings_datetime_sample.txt", header=TRUE)
+hours <- as.POSIXlt(bookings$datetime, format="%m/%d/%Y %H:%M")$hour
+mins <- as.POSIXlt(bookings$datetime, format="%m/%d/%Y %H:%M")$min
+minday <- hours*60 + mins
+minday_std <- (minday - mean(minday)) / sd(minday)
+plot.new()
+old_par <- par(mar = c(5, 4, 6, 2) + 0.1)
+plot(density(minday), main="", col="blue", lwd=4, 
+     xlab="minday (Minutes)", ylab="Density")
+par(new=TRUE)
+plot(density(minday_std), col="red", lwd=2, lty=2, 
+     axes=FALSE, xlab="", ylab="", main="", bty="n")
+mtext("Comparison: minday vs minday_std", side=3, line=4, font=2, cex=1.2)
+mtext("minday_std (Z-score)", side=3, line=2, col="red")
+axis(3, col="red", col.axis="red")
+legend("topleft", legend=c("minday", "minday_std"), 
+       col=c("blue", "red"), lwd=c(4,2), lty=c(1,2), bty="n", cex=0.9)
+par(old_par)
+```
+
+
+The distribution of minday_std will have the exact same shape as minday (a multi-modal distribution with multiple peaks).The reason is that standardization is a linear transformation ($Z = \frac{X - \mu}{\sigma}$). Subtracting the mean only shifts the distribution so that it is centered at 0, and dividing by the standard deviation only scales the distribution so that its variance becomes 1. A linear transformation changes the scale of the axes (the x-axis will change from "minutes" to "Z-scores"), but it does not alter the fundamental shape, skewness, or the number of peaks of the original distribution.
+
+# Q2
+
+```{r}
+library("compstatslib")
+```
+
+## (a)
+
+```{r}
+set.seed(111020003)
+plot_sample_ci(num_samples = 100, sample_size = 100, pop_size=10000,
+               distr_func=rnorm, mean=20, sd=3)
+```
+
+### (i)
+
+* Expected Number: 5 samples.
+* Explanation: By definition, a 95% confidence interval implies a 5% error rate ($\alpha = 0.05$). This means that if we draw many random samples from the population, we expect 5% of the calculated intervals to fail to capture the true population mean. Since we are simulating 100 independent samples, the expected mathematical value is $100 \times 0.05 = 5$.
+* Note on Simulation: It is worth noting that 5 is the theoretical expectation. As demonstrated in the actual simulation plot generated by the code, random sampling variability (sample(..., replace=FALSE)) might result in a slightly different empirical count, such as observing only 2 red lines instead of 5 in a single run.
+
+
+### (ii)
+
+* Expected Number: 1 sample.
+* Explanation: Following the same statistical logic, a 99% confidence level leaves a 1% probability ($\alpha = 0.01$) that a given interval will miss the true population mean. In the plot_sample_ci function, this is reflected by using a larger critical value multiplier (2.58 instead of 1.96), creating wider intervals. Out of 100 simulated samples, we expect $100 \times 0.01 = 1$ sample to not include the mean.
+
+## (b)
+
+### (i)
+
+* We expect both confidence intervals to become narrower.
+* The width of a confidence interval depends directly on the Standard Error (SE). Looking at the provided R code, the Standard Error is calculated as sample_stdevs / sqrt(sample_size). Mathematically, the sample size ($n$) is in the denominator. As $n$ increases from 100 to 300, the denominator grows, causing the Standard Error to decrease. A smaller Standard Error results in a tighter margin of error, making the confidence intervals narrower.
+
+### (ii)
+
+* Expected Number: 5 samples
+* The expected failure rate is dictated entirely by the chosen confidence level (95%), which is independent of the sample size. While a larger sample size makes each individual interval narrower, the Central Limit Theorem dictates that the sample means will also cluster much more tightly around the true population mean. These two effects perfectly offset each other. Therefore, the probability of any single sample's interval missing the population mean remains fixed at 5%, yielding an expected value of 5 out of 100 samples.
+
+## (c)
+
+* We expect the answers to both (a) and (b) to remain exactly the same.
+* The core reason is the Central Limit Theorem (CLT). The CLT states that the sampling distribution of the sample mean will be approximately normally distributed, regardless of the shape of the underlying population distribution, provided the sample size is sufficiently large.
+* Applying it to Part (a): A common statistical rule of thumb is that a sample size of 30 or more is large enough for the CLT to apply. Since our sample size in part (a) is 100, the distribution of the sample means will closely approximate a normal curve, even though the raw data is drawn from a uniform flat distribution. Therefore, the normal critical values (z-scores of 1.96 and 2.58) used in the code to construct the intervals remain entirely valid. The expected number of samples missing the mean will still be 5 for the 95% CI and 1 for the 99% CI.
+* Applying it to Part (b): Increasing the sample size to 300 only strengthens the effect of the Central Limit Theorem, making the normal approximation even more accurate. The formula for the Standard Error remains the same, meaning the intervals will still become narrower as the sample size increases. Furthermore, the expected coverage probability remains fixed, so we still expect 5 out of 100 samples to not include the population mean in their 95% CI.
+
+# Q3
+
+## (a)
+
+### (i)
+
+```{r}
+sample_mean <- mean(minday)
+sample_sd <- sd(minday)
+n <- length(minday)
+standard_error <- sample_sd / sqrt(n)
+# 95% Confidence Interval using traditional method (t-distribution)
+error_margin <- qt(0.975, df = n - 1) * standard_error
+ci_traditional_lower <- sample_mean - error_margin
+ci_traditional_upper <- sample_mean + error_margin
+cat("Traditional Mean:", sample_mean, "\n")
+cat("Standard Error:", standard_error, "\n")
+cat("Traditional 95% CI: [", ci_traditional_lower, ",", ci_traditional_upper, "]\n")
+```
+
+### (ii)
+
+```{r}
+set.seed(111020003)
+boot_means <- replicate(2000, mean(sample(minday, length(minday), replace = TRUE)))
+print(mean(boot_means))
+```
+
+### (iii)
+
+```{r}
+hist(boot_means, 
+     main = "Distribution of 2000 Bootstrapped Means", 
+     xlab = "Mean Minute of the Day", 
+     col = "lightblue", 
+     border = "white")
+abline(v = mean(boot_means), col = "red", lwd = 2)
+```
+
+### (iv)
+
+```{r}
+ci_boot_mean <- quantile(boot_means, probs = c(0.025, 0.975))
+cat("Bootstrapped 95% CI for Mean:\n")
+print(ci_boot_mean)
+```
+
+## (b)
+
+### (i)
+
+```{r}
+sample_median <- median(minday)
+cat("Sample Median:", sample_median, "\n")
+```
+
+### (ii)
+
+```{r}
+set.seed(111020003) 
+boot_medians <- replicate(2000, median(sample(minday, length(minday), replace = TRUE)))
+hist(boot_medians, 
+     main = "Distribution of 2000 Bootstrapped Medians", 
+     xlab = "Median Minute of the Day", 
+     col = "lightgreen", 
+     border = "white")
+abline(v = mean(boot_medians), col = "red", lwd = 2)
+```
+
+### (iii)
+
+```{r}
+ci_boot_median <- quantile(boot_medians, probs = c(0.025, 0.975))
+cat("Bootstrapped 95% CI for Median:\n")
+print(ci_boot_median)
+```

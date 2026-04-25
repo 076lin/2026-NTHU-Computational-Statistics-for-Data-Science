@@ -1,0 +1,214 @@
+---
+title: "CSDS HW5"
+date: today
+date-format: "YYYY MMMM DD"
+format: 
+    typst:
+        papersize: a4
+        margin:
+            top: 2cm
+            bottom: 2cm
+        include-in-header:
+            - text: |
+                #set page(header: align(right)[111020003])
+output: pdf_document
+---
+
+I have largely solved the problems without the use of any AI agent or tool.
+
+# Q1
+
+```{r}
+#| warning = FALSE
+library(reshape2)
+library(dplyr)
+library(ggplot2)
+verizon_wide <- read.csv("verizon_wide.csv")
+```
+
+## (a)
+
+I chose the reshape2 package (specifically the melt() function) over others like tidyr because of its extreme simplicity and my familiarity with it from previous assignments. For straightforward wide-to-long transformations, melt() requires very few arguments and automatically handles the conversion cleanly.
+
+Helpful links:
+
+Introduction to reshape2: [https://cran.r-project.org/web/packages/reshape2/reshape2.pdf](https://cran.r-project.org/web/packages/reshape2/reshape2.pdf)
+
+## (b)
+
+```{r}
+# Wide to long format
+my_long_data <- melt(verizon_wide, variable.name = "Group", value.name = "Time", na.rm = TRUE)
+```
+
+## (c)
+
+```{r}
+head(my_long_data)
+tail(my_long_data)
+```
+
+## (d)
+
+```{r}
+ggplot(my_long_data, aes(x = Group, y = Time, fill = Group)) +
+  geom_boxplot(alpha = 0.7) +
+  theme_minimal() +
+  labs(title = "Verizon Response Times: ILEC vs CLEC",
+       x = "Group",
+       y = "Time") +
+  theme(legend.position = "none")
+```
+
+# Q2
+
+## (a)
+
+* Null Hypothesis ($H_0$): The mean response time for CLEC customers is less than or equal to ILEC customers. ($\mu_{CLEC} \leq \mu_{ILEC}$)
+* Alternative Hypothesis ($H_A$): The mean response time for CLEC customers is greater than ILEC customers. ($\mu_{CLEC} > \mu_{ILEC}$)
+
+## (b)
+
+```{r}
+time_clec <- verizon_wide$CLEC[!is.na(verizon_wide$CLEC)]
+time_ilec <- verizon_wide$ILEC[!is.na(verizon_wide$ILEC)]
+```
+
+### (i)
+
+```{r}
+t_test_eq <- t.test(time_clec, time_ilec, alternative = "greater", var.equal = TRUE)
+print("=== T-test (Assume variance equal) ===")
+print(t_test_eq)
+```
+With assumption that two population variance are equal we have $p-value = 0.004534$ we reject null hypothesis ($H_0$).
+
+### (ii)
+
+```{r}
+t_test_uneq <- t.test(time_clec, time_ilec, alternative = "greater", var.equal = FALSE)
+print("=== T-test (Assume variance not equal) ===")
+print(t_test_uneq)
+```
+
+With assumption that two population variance are not equal we have $p-value = 0.02987$ we fail to reject null hypothesis ($H_0$).
+
+## (c)
+
+### (i)
+
+```{r}
+obs_diff <- mean(time_clec) - mean(time_ilec)
+cat("Observed mean difference (CLEC - ILEC):", obs_diff, "\n")
+n_perms <- 100000
+perm_diffs <- numeric(n_perms) 
+all_times <- c(time_clec, time_ilec)
+n_clec <- length(time_clec)
+set.seed(111020003)
+# Generate permutations to calculate simulated mean differences
+for(i in 1:n_perms) {
+  shuffled_times <- sample(all_times)
+  fake_clec_mean <- mean(shuffled_times[1:n_clec])
+  fake_ilec_mean <- mean(shuffled_times[(n_clec + 1):length(all_times)])
+  perm_diffs[i] <- fake_clec_mean - fake_ilec_mean
+}
+hist(perm_diffs, breaks = 100, col = "lightblue", 
+     main = "Permutation Test: Distribution of Mean Differences",
+     xlab = "Mean Difference (CLEC - ILEC)")
+abline(v = obs_diff, col = "red", lwd = 2)
+text(obs_diff, 500, "Observed\nDifference", col="red", pos=4)
+```
+
+### (ii)
+
+```{r}
+p_val_1_tail <- sum(perm_diffs >= obs_diff) / n_perms
+p_val_2_tail <- sum(abs(perm_diffs) >= abs(obs_diff)) / n_perms
+cat("=== Permutation test results ===\n")
+cat("One tailed P-value:", p_val_1_tail, "\n")
+cat("Two tailed P-value:", p_val_2_tail, "\n")
+```
+
+### (iii)
+
+We have $p-value = 0.0181$ for both one-tailed and two-tailed test so, we fail to reject null hypothesis ($H_0$).
+
+# Q3
+
+## (a)
+
+```{r}
+n_clec <- length(time_clec)
+n_ilec <- length(time_ilec)
+all_times <- c(time_clec, time_ilec)
+all_ranks <- rank(all_times)
+rank_sum_clec <- sum(all_ranks[1:n_clec])
+W_manual <- rank_sum_clec - (n_clec * (n_clec + 1)) / 2
+cat("Manual compute W statistic (W):", W_manual, "\n")
+```
+
+## (b)
+
+```{r}
+p_val_manual <- pwilcox(W_manual - 1, n_clec, n_ilec, lower.tail = FALSE)
+cat("Manual compute one-tailed P-value:", p_val_manual, "\n\n")
+```
+
+## (c)
+
+```{r}
+wilcox_res <- wilcox.test(time_clec, time_ilec, alternative = "greater")
+print("=== R built-in wilcox.test() result ===")
+print(wilcox_res)
+```
+
+Note on the P-value discrepancy: 
+
+*The manual calculation using pwilcox() yields a slightly different p-value compared to the built-in wilcox.test(). This difference is not merely due to continuity correction. The dataset contains numerous tied values (identical response times). The pwilcox() function relies on the exact distribution assuming no ties. In contrast, wilcox.test() detects these ties, switches to a Normal Approximation, and most importantly, applies a variance adjustment for ties, which fundamentally alters the underlying probability calculation.*
+
+## (d)
+
+At the 1% significance level ($\alpha = 0.01$), since our p-value ($0.0004565$) is significantly less than $0.01$, we reject the null hypothesis ($H_0$). There is strong statistical evidence to conclude that the response times for CLEC customers are significantly greater than those for ILEC customers.
+
+# Q4
+
+## (a)
+
+```{r}
+norm_qq_plot <- function(values, title = "Normal Q-Q Plot") {
+  probs1000 <- seq(0, 1, 0.001)
+  q_vals <- quantile(values, probs = probs1000, na.rm = TRUE)
+  q_norm <- qnorm(probs1000, mean = mean(values, na.rm = TRUE), sd = sd(values, na.rm = TRUE))
+  plot(q_norm, q_vals, xlab="Normal Quantiles", ylab="Values Quantiles", main=title)
+  abline(a = 0, b = 1, col = "red", lwd = 2)
+}
+```
+
+## (b)
+
+```{r}
+set.seed(978234)
+d1 <- rnorm(n=500, mean=15, sd=5)
+d2 <- rnorm(n=200, mean=30, sd=5)
+d3 <- rnorm(n=100, mean=45, sd=5)
+d123 <- c(d1, d2, d3)
+plot(density(d123), main="Density Plot of d123")
+norm_qq_plot(d123)
+```
+
+Interpretation of d123 Q-Q plot:The Q-Q plot for d123 shows that the sample quantiles (black dots) do not fall along the straight red reference line ($y=x$). Instead, the points form a wavy, "S"-like shape, deviating significantly in the middle and at the tails. This strongly suggests that the d123 distribution is not normally distributed. This makes sense because, as seen in the density plot, d123 is a multimodal distribution created by combining three different normal distributions with distinct means (15, 30, and 45).
+
+## (c)
+
+```{r}
+par(mfrow = c(1, 2))
+norm_qq_plot(time_clec, "CLEC Response Times")
+norm_qq_plot(time_ilec, "ILEC Response Times")
+par(mfrow = c(1, 1))
+```
+
+Interpretation of CLEC and ILEC Q-Q plots:
+For both the CLEC and ILEC response times, the Q-Q plots show extreme deviation from the red reference line. The points curve sharply upward at the right tail, which is a classic indicator of a heavily right-skewed distribution (meaning most response times are short, but there are a few extremely long outliers). Therefore, neither the CLEC nor the ILEC data is normally distributed.
+
+Final Conclusion:
+Traditional Student's t-tests (like the ones we used in Question 2) assume that the population data is roughly normally distributed. Because our Verizon response time data severely violates this normality assumption, the results from our t-tests are less reliable. Consequently, the Permutation Test and the Wilcoxon Rank Sum Test (from Question 3)—which do not require the data to be normally distributed—are much more appropriate and trustworthy for determining if Verizon treated CLEC customers unfairly.

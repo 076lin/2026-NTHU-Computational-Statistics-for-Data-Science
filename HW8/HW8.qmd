@@ -1,0 +1,285 @@
+---
+title: "CSDS HW8"
+date: today
+date-format: "YYYY MMMM DD"
+format: 
+    typst:
+        papersize: a4
+        margin:
+            top: 2cm
+            bottom: 2cm
+        include-in-header:
+            - text: |
+                #set page(header: align(right)[111020003])
+output: pdf_document
+---
+
+I have largely solved the problems without the use of any AI agent or tool.
+
+# Q1 Recommendation Systems
+
+```{r}
+library(data.table)
+ac_bundles_dt <- fread("piccollage_accounts_bundles.csv")
+ac_bundles_matrix <- as.matrix(ac_bundles_dt[, -1, with=FALSE])
+```
+
+## (a) Intuitive exploration
+
+### (i) 
+
+As recommended, I downloaded the PicCollage app to explore the Sticker Store and understand how bundles are categorized. I searched for the keyword "Happy," and the top 5 bundles recommended in the app were: `Happy`, `Happy Birthday`, `Easter Happiness`, `Happy Christmas`, and `Happy HOLOdays`.
+
+![ ](piccollage_happy.jfif){width=50% fig-align="center"}
+
+This quick exploration revealed a clear pattern: the app intuitively associates the general concept of "Happy" with specific celebratory events, seasonal holidays, and social gatherings. This observation formed my intuition for the dataset analysis: users who download a general "happy" bundle are likely doing so to create digital greetings for specific festive occasions.
+
+### (ii)
+
+Based on this intuition, I located the `happy` bundle in our dataset. Since download counts reflect user intent, I hypothesize that happy will share usage patterns (high co-occurrence) with other event-driven and celebratory bundles in the dataset.
+
+Here are 5 bundles from the dataset that I recommend, as they fit this exact behavioral cluster:
+
+1. `happybday` (or `hbd2016`)
+
+Reasoning: Birthdays are the most common reason to send a celebratory greeting. A user decorating a collage with general happy stickers is highly likely to need specific birthday elements, making their usage patterns heavily correlated.
+
+2. `happyeaster2016`
+
+Reasoning: This is a classic seasonal celebration. Users who utilize the app to spread positive greetings are statistically likely to use the app again for major holidays like Easter.
+
+3. `happycny2016`
+
+Reasoning: Similar to Easter, the Chinese New Year is a massive event for sending digital greetings. It shares the exact same "Happy [Event]" behavioral trigger and user intent.
+
+4. `holidaycheers`
+
+Reasoning: Even without the word "happy" in the title, this bundle shares an identical core use case: celebrating festivals and spreading joy. It appeals to the exact same user segment creating holiday cards.
+
+5. `PartyStickerPack`
+
+Reasoning: Parties are the real-world extension of a "happy" celebration. Users documenting a fun gathering or making digital invitations will naturally use both general positive stickers (happy) and event-specific ones (PartyStickerPack) together.
+
+## (b) Geometric models of similarity
+
+### (i)
+
+#### 1.
+
+```{r}
+cosine_sim <- function(a, b) {
+  sum(a * b) / (sqrt(sum(a^2)) * sqrt(sum(b^2)))
+}
+```
+
+#### 2.
+
+```{r}
+cosine_recos <- function(items_matrix, item_name) {
+  item_vector <- items_matrix[, item_name]
+  sims <- apply(items_matrix, 2, function(col) cosine_sim(item_vector, col))
+  sorted_sims <- sort(sims, decreasing = TRUE)
+  sorted_sims <- sorted_sims[names(sorted_sims) != item_name]
+  top_names <- names(sorted_sims)[1:5]
+  return(top_names)
+}
+```
+
+#### 3.
+
+```{r}
+target_bundle <- "happy"
+cat("--- Top 5 by Cosine Similarity ---\n",
+    cosine_recos(ac_bundles_matrix, target_bundle))
+```
+
+### (ii)
+
+```{r}
+items_centered_matrix <- scale(ac_bundles_matrix, center = TRUE, scale = FALSE)
+cat("--- Top 5 by Correlation ---\n",
+    cosine_recos(items_centered_matrix, target_bundle))
+```
+
+### (iii)
+
+```{r}
+users_centered_matrix <- ac_bundles_matrix - rowMeans(ac_bundles_matrix)
+cat("--- Top 5 by Adjusted Cosine ---\n", 
+    cosine_recos(users_centered_matrix, target_bundle))
+```
+
+## (c) Conceptual differences (Reflection)
+
+Here is a breakdown of the conceptual differences between the three variations of cosine similarity, and what your results actually mean:
+
+Cosine Similarity (Raw Co-occurrence):
+
+Concept: It measures the raw geometric angle between two vectors, simply looking at how often two bundles are downloaded together. However, it does not account for baseline popularity or user activity levels. If an item is universally popular, it might artificially appear similar to many other items.
+
+Correlation / Pearson (Item Mean-Centered):
+
+Concept: By subtracting the average download rate of each column (item), we eliminate Item Bias. This accounts for the fact that some sticker bundles are just extremely popular across the board.
+
+Observation: In your results, the Top 5 remained exactly the same as the raw Cosine Similarity. This indicates that these cute/aesthetic bundles aren't just showing up because they are super popular globally; they genuinely share a strong, specific behavioral correlation with the "happy" bundle.
+
+Adjusted Cosine (User Mean-Centered):
+
+Concept: By subtracting the average download rate of each row (user), we eliminate User Bias. This normalizes the behavior between "power users" (who download almost every bundle in the store) and "selective users" (who only download a few). It levels the playing field by penalizing the noise created by mass-downloaders.
+
+Observation: When you adjusted for user bias, the ranking shifted slightly (stationery bumped watercolor out of the Top 5). This suggests that when we focus on the preferences of selective users rather than mass-downloaders, the association between "happy" and "stationery" becomes even more prominent.
+
+## (d) LLM Embeddings
+
+### (i)
+
+```{r}
+book_embeddings <- readRDS("description_embeddings.rds")
+target_book <- "Harry Potter and the Sorcerer's Stone"
+cat("--- Top 5 books similar to", target_book, "---\n",
+    cosine_recos(book_embeddings, target_book))
+```
+
+### (ii)
+
+1. Do the recommendations make sense?
+
+Yes, the recommendations will likely make perfect sense, but for entirely different reasons than the sticker app.
+
+The Sticker Experiment was based on behavioral co-occurrence (what users downloaded together, regardless of the sticker's actual meaning).
+
+The Book Experiment is purely Content-Based. Therefore, if you input a fantasy novel, your top 5 recommendations will almost certainly be its sequels or other books featuring magic and adventure because the semantic themes match perfectly.
+
+2. Why does cosine similarity "know" about plot or genre?
+
+This is a beautiful illusion! Cosine similarity actually knows absolutely nothing. It is just a "dumb" mathematical formula measuring the geometric angle between two vectors.
+
+The entity that truly "knows" about the plot and genre is the Large Language Model (LLM) that generated these numbers. Here is how that mechanism works:
+
+Distributional Semantics: LLMs are trained on massive amounts of human text. They learn a fundamental linguistic rule: words and sentences that appear in similar contexts tend to have similar meanings.
+
+High-Dimensional Latent Space: When the LLM reads a book's description, it compresses that semantic meaning into a 384-dimensional vector (an embedding). You can think of these 384 dimensions as 384 "latent features" that the AI has discovered.
+
+For example, Dimension 1 might unconsciously represent "level of magic," Dimension 2 might be "sci-fi space travel," and Dimension 3 might be "romantic tragedy." (While we can't perfectly interpret individual dimensions, combined, they map out the exact "vibe" of the text).
+
+Where Math Meets Meaning: Because the LLM has encoded texts with similar meanings to exist as coordinates very close to each other in this 384-dimensional space, the math works flawlessly. When we use Cosine Similarity to measure the angle between these coordinates, a smaller angle (a cosine value closer to 1) means they are physically close in that space—which directly translates to them having a highly similar plot, genre, or semantic meaning.
+
+In summary: The LLM does the heavy lifting of understanding and extracting the semantic meaning to create the coordinates (embeddings). Cosine similarity simply acts as the ruler that measures the distance between those coordinates.
+
+# Q2
+
+```{r}
+library(compstatslib)
+```
+
+## (a) Scenario A (Horizontal distribution)
+
+### (i)
+
+Expected Slope: Close to 0. Since the data is horizontally distributed, as $x$ changes, $y$ remains almost constant, showing no upward or downward trend.
+
+### (ii)
+
+Expected Correlation ($r$): Close to 0. The distribution of points does not show a distinct linear tilt.b. 
+
+## (b) Scenario B (Randomly scattered)
+
+### (i) 
+
+Expected Slope: Close to 0. With no discernible pattern between $x$ and $y$, the regression line will flatten out to minimize the error across all points.
+
+### (ii)
+
+Expected Correlation ($r$): Close to 0. The data points are completely random, meaning there is no linear relationship between the two variables.
+## (c) Scenario C (45-degree angle trending upwards)
+
+### (i) 
+
+Expected Slope: Close to 1. Since $x$ and $y$ share the same scale and trend upwards at a 45-degree angle, an increase of 1 unit in $x$ corresponds to a proportional increase of 1 unit in $y$.
+
+### (ii)
+
+Expected Correlation ($r$): Close to 1. The data points tightly fit a positive-slope line, indicating a strong positive correlation.
+
+## (d) Scenario D (45-degree angle trending downwards)
+
+### (i) 
+
+Expected Slope: Close to -1. Similarly, due to the identical scale but a downward trend, an increase of 1 unit in $x$ corresponds to a decrease of 1 unit in $y$.
+
+### (ii)
+
+Expected Correlation ($r$): Close to -1. The data points tightly fit a negative-slope line, indicating a strong negative correlation.
+
+## (e) $r \approx 0$ but strong relationship
+
+A pattern with no correlation ($r \approx 0$) but a strong relationshipPattern: A "U-shape" (parabola) or a "circle/ring" distribution.
+
+```{r}
+set.seed(111020003)
+x_e <- seq(-10, 10, by = 0.5)
+y_e <- x_e^2 + rnorm(length(x_e), mean = 0, sd = 5)
+plot(x_e, y_e, main = "Scenario E: Strong Relationship but r ≈ 0", 
+     xlab = "X", ylab = "Y", pch = 16, col = "darkblue")
+model_e <- lm(y_e ~ x_e)
+abline(model_e, col = "red", lwd = 2)
+cat("Correlation (r):", cor(x_e, y_e), "\n")
+summary(model_e)
+```
+
+Explanation: Correlation ($r$) strictly measures linear relationships. If you draw a perfect U-shape (a quadratic function), there is a 100% mathematical relationship between the variables. However, because it is not a straight line, the calculated linear correlation will still be 0.
+
+## (f) $r \approx 1$ but visually imperfect
+
+A pattern with perfect correlation ($r \approx 1$) that visually doesn't look like a perfect relationshipPattern: A scenario with exactly two isolated points.
+
+```{r}
+x_f <- c(2, 9)
+y_f <- c(3, 8)
+plot(x_f, y_f, main = "Scenario F: Perfect r = 1, But Only Two Points", 
+     xlab = "X", ylab = "Y", pch = 16, col = "darkgreen", cex = 2,
+     xlim = c(0, 10), ylim = c(0, 10))
+model_f <- lm(y_f ~ x_f)
+abline(model_f, col = "red", lwd = 2, lty = 2)
+cat("Correlation (r):", cor(x_f, y_f), "\n")
+summary(model_f)
+```
+
+Explanation: Geometrically, "two points define a line." As long as you place exactly two points on the plot (that aren't perfectly vertical or horizontal), a straight line can be drawn through them with zero error, resulting in a perfect $r = 1$ or $-1$. Visually, however, two isolated points don't look like a compelling "trend" or a strong group relationship to the human eye.
+
+## (g) Standardized regression vs. Correlation
+
+The relationship between correlation and simple regressionImplementation Steps (R Code):R
+
+### (i) Run the simulation and draw a random trend of points
+
+```{r}
+pts <- interactive_regression()
+```
+
+
+### (ii) Estimate the standard regression intercept and slope
+
+```{r}
+summary(lm(pts$y ~ pts$x))
+```
+
+
+### (iii) Calculate the correlation
+
+```{r}
+cor(pts$x, pts$y)
+```
+
+
+### (iv) Standardize both x and y, then re-estimate the regression slope
+
+```{r}
+x_std <- scale(pts$x)
+y_std <- scale(pts$y)
+summary(lm(y_std ~ x_std))
+```
+
+### (v) Conclusion on the relationship
+
+By observing the outputs from the steps above, you will discover a fundamental statistical property: When you standardize both the $X$ and $Y$ variables (so their standard deviations become 1), the newly estimated regression "Slope" will be exactly equal to their "Correlation" ($r$). Simply put, correlation is essentially the "standardized slope" of a simple linear regression after removing the effects of the original units and scales.
