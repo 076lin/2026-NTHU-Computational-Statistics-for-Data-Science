@@ -5,3 +5,7 @@
 ## HW
 
 All homework description in the Assignment_description fold.
+
+## Some errors
+
+HW 10 and HW11 the variable "origin" is a categorical variable, it should be converted using factor() before being included in the regression model.
