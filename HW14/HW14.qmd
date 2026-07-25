@@ -1,0 +1,383 @@
+---
+title: "CSDS HW14"
+date: today
+date-format: "YYYY MMMM DD"
+format: 
+    typst:
+        papersize: a4
+        margin:
+            top: 2cm
+            bottom: 2cm
+        include-in-header:
+            - text: |
+                #set page(header: align(right)[111020003])
+---
+
+```{=typst}
+#outline(title: "Contents", indent: 2em)
+#pagebreak()
+```
+
+# Setup
+
+## Load data
+
+```{r}
+#| message: false
+#| warning: false
+library(rpart)
+library(knitr)
+# Load the data and remove missing values
+cars <- read.table("auto-data.txt", header=FALSE, na.strings = "?")
+names(cars) <- c("mpg", "cylinders", "displacement", "horsepower", "weight", "acceleration", 
+                 "model_year", "origin", "car_name")
+cars$car_name <- NULL
+cars <- na.omit(cars)
+# IMPORTANT: Shuffle the rows of data in advance for this project!
+set.seed(27935752) # use your own seed, or use this one to compare to next class notes
+cars <- cars[sample(1:nrow(cars)),]
+# DV and IV of formulas we are interested in
+cars_full <- mpg ~ cylinders + displacement + horsepower + weight + acceleration + 
+                   model_year + factor(origin)
+cars_reduced <- mpg ~ weight + acceleration + model_year + factor(origin)
+cars_full_poly2 <- mpg ~ poly(cylinders, 2) + poly(displacement, 2) + poly(horsepower, 2) + 
+                         poly(weight, 2) + poly(acceleration, 2) + model_year + 
+                         factor(origin)
+cars_reduced_poly2 <- mpg ~ poly(weight, 2) + poly(acceleration,2) + model_year + 
+                            factor(origin)
+cars_reduced_poly6 <- mpg ~ poly(weight, 6) + poly(acceleration,6) + model_year + 
+                            factor(origin)
+```
+
+## Fit models
+
+```{r}
+lm_full <- lm(cars_full, data = cars)
+lm_reduced <- lm(cars_reduced, data = cars)
+lm_poly2_full <- lm(cars_full_poly2, data = cars)
+lm_poly2_reduced <- lm(cars_reduced_poly2, data = cars)
+lm_poly6_reduced <- lm(cars_reduced_poly6, data = cars)
+rt_full <- rpart(cars_full, data = cars)
+rt_reduced <- rpart(cars_reduced, data = cars)
+```
+
+# Q1
+
+```{r}
+mse_in <- function(model, dataset) {
+  actual <- dataset$mpg
+  predicted <- predict(model, newdata = dataset)
+  mean((actual - predicted)^2)
+}
+
+mse_in_results <- data.frame(
+  model = c(
+    "lm_full",
+    "lm_reduced",
+    "lm_poly2_full",
+    "lm_poly2_reduced",
+    "lm_poly6_reduced",
+    "rt_full",
+    "rt_reduced"
+  ),
+  MSEin = c(
+    mse_in(lm_full, cars),
+    mse_in(lm_reduced, cars),
+    mse_in(lm_poly2_full, cars),
+    mse_in(lm_poly2_reduced, cars),
+    mse_in(lm_poly6_reduced, cars),
+    mse_in(rt_full, cars),
+    mse_in(rt_reduced, cars)
+  )
+)
+
+kable(mse_in_results, digits = 3)
+```
+
+MSEin measures the model's fitting error on the same data used to estimate the model. A smaller MSEin means the model fits the training data better. However, a smaller fitting error does not necessarily mean better prediction on new data.
+
+# Q2
+
+## (a)
+
+```{r}
+#| results: hold
+n <- nrow(cars)
+train_index <- 1:floor(0.7 * n)
+train_data <- cars[train_index, ]
+test_data <- cars[-train_index, ]
+cat("Number of training observations:", nrow(train_data), "\n",
+    "Number of testing observations:", nrow(test_data))
+```
+
+The data were split into 70% training data and 30% test data. Since the rows were already shuffled, the first 70% can be used as the training set.
+
+## (b)
+
+```{r}
+trained_model <- lm(cars_reduced, data = train_data)
+coef(trained_model)
+```
+
+## (c)
+
+```{r}
+MSEin_trained <- mse_in(trained_model, train_data)
+test_pred <- predict(trained_model, newdata = test_data)
+MSEout_test <- mean((test_data$mpg - test_pred)^2)
+data.frame(
+  MSEin = MSEin_trained,
+  MSEout = MSEout_test
+) |>
+  kable(digits = 3)
+```
+
+$\text{MSE}_\text{in}$(MSEin in table) is calculated using the training data, while $\text{MSE}_\text{out}$(MSEout in table) is calculated using the test data. $\text{MSE}_\text{out}$ is usually more important for prediction because it measures performance on observations that were not used to train the model.
+
+## (d)
+
+```{r}
+prediction_df <- data.frame(
+  actual_mpg = test_data$mpg,
+  predicted_mpg = test_pred,
+  epsilon_out = test_data$mpg - test_pred
+)
+head(prediction_df) |> kable(digits = 3)
+```
+
+The table shows the first several test-set observations. The variable $\epsilon_\text{out}$(epsilon_out in table) is the prediction error, calculated as actual mpg minus predicted mpg.
+
+# Q3
+
+## (a)
+
+```{r}
+model_list <- list(
+  lm_full = list(formula = cars_full, method = "lm"),
+  lm_reduced = list(formula = cars_reduced, method = "lm"),
+  lm_poly2_full = list(formula = cars_full_poly2, method = "lm"),
+  lm_poly2_reduced = list(formula = cars_reduced_poly2, method = "lm"),
+  lm_poly6_reduced = list(formula = cars_reduced_poly6, method = "lm"),
+  rt_full = list(formula = cars_full, method = "rpart"),
+  rt_reduced = list(formula = cars_reduced, method = "rpart")
+)
+k_fold_mse <- function(model_info, dataset, k = 10) {
+  n <- nrow(dataset)
+  fold_id <- sample(rep(1:k, length.out = n))
+  mse_in_each_fold <- c()
+  mse_out_each_fold <- c()
+  for (i in 1:k) {
+    train_data <- dataset[fold_id != i, ]
+    test_data <- dataset[fold_id == i, ]
+    if (model_info$method == "lm") {
+      fitted_model <- lm(model_info$formula, data = train_data)
+    } else if (model_info$method == "rpart") {
+      fitted_model <- rpart(model_info$formula, data = train_data)
+    }
+    # MSEin: error on the training data of this fold
+    train_pred <- predict(fitted_model, newdata = train_data)
+    mse_in_fold <- mean((train_data$mpg - train_pred)^2)
+    # MSEout: error on the test data of this fold
+    test_pred <- predict(fitted_model, newdata = test_data)
+    mse_out_fold <- mean((test_data$mpg - test_pred)^2)
+    mse_in_each_fold <- c(mse_in_each_fold, mse_in_fold)
+    mse_out_each_fold <- c(mse_out_each_fold, mse_out_fold)
+  }
+  data.frame(
+    MSEin = mean(mse_in_each_fold),
+    MSEout = mean(mse_out_each_fold)
+  )
+}
+```
+
+* The k-fold cross-validation function reports both $\text{MSE}_\text{in}$ and $\text{MSE}_\text{out}$. 
+* For each fold, $\text{MSE}_\text{in}$ is calculated using the training data in that fold, while $\text{MSE}_\text{out}$ is calculated using the held-out test fold. 
+* The reported $\text{MSE}_\text{in}$ and $\text{MSE}_\text{out}$ are the averages across all folds.
+
+
+### (i)
+
+```{r}
+set.seed(111020003)
+cv10_results <- do.call(
+  rbind,
+  lapply(model_list, k_fold_mse, dataset = cars, k = 10)
+)
+cv10_results$model <- names(model_list)
+cv10_results <- cv10_results[, c("MSEin", "MSEout")]
+kable(cv10_results, digits = 3)
+```
+
+The table reports the average in-sample fitting error (MSEin in table) and average out-of-sample prediction error (MSEout in table) from 10-fold cross-validation.
+
+### (ii)
+
+For most models, $\text{MSE}_\text{out}$ is expected to be larger than $\text{MSE}_\text{in}$ because the model is evaluated on unseen data in the test fold. 
+
+Also, the results at Q3.a.i show as expected.
+
+### (iii)
+
+```{r}
+#| label: pi-bootstrap
+#| cache: true
+set.seed(111020003)
+B <- 10000
+repeated_cv_mseout <- replicate(
+  B,
+  k_fold_mse(
+    model_info = model_list$lm_reduced,
+    dataset = cars,
+    k = 10
+  )$MSEout
+)
+pi_95 <- quantile(
+  repeated_cv_mseout,
+  probs = c(0.025, 0.975)
+)
+cv10_stability <- data.frame(
+  model = "lm_reduced",
+  repetitions = B,
+  mean_MSEout = mean(repeated_cv_mseout),
+  sd_MSEout = sd(repeated_cv_mseout),
+  PI_lower_2.5 = pi_95[1],
+  PI_upper_97.5 = pi_95[2]
+)
+kable(cv10_stability, digits = 3)
+```
+
+The 10-fold CV $\text{MSE}_\text{out}$ does not remain exactly the same across repeated estimations.
+
+To examine this, I repeated the 10-fold CV experiment of reduced linear model 10000 times.
+
+Each repetition randomly assigns observations into 10 folds, fits the model, and calculates the resulting average $\text{MSE}_\text{out}$.
+
+The empirical 95% prediction interval is constructed from the 2.5% and 97.5% quantiles of the repeated $\text{MSE}_\text{out}$ values.
+
+This interval describes the range of $\text{MSE}_\text{out}$ values that we would expect to see in future repeated 10-fold CV experiments using the same model and dataset.
+
+## (b)
+
+### (i)
+
+```{r}
+n <- nrow(cars)
+data.frame(
+  k = n,
+  training_rows_each_iteration = n - 1,
+  test_rows_each_iteration = 1
+) |> kable()
+```
+
+When k = 392, each iteration trains the model on 391 rows and tests it on 1 row.
+
+### (ii)
+
+```{r}
+#| cache: true
+set.seed(111020003)
+LOO_cv_results <- do.call(
+  rbind,
+  lapply(model_list, k_fold_mse, dataset = cars, k = nrow(cars))
+)
+kable(LOO_cv_results, digits = 3)
+```
+
+The table reports the leave-one-out cross-validation $\text{MSE}_\text{out}$ for all seven models.
+
+### (iii)
+
+```{r}
+#| cache: true
+set.seed(111020003)
+B <- 100
+repeated_loo_mseout <- replicate(
+  B,
+  k_fold_mse(
+    model_info = model_list$lm_reduced,
+    dataset = cars,
+    k = nrow(cars)
+  )$MSEout
+)
+loo_pi_95 <- quantile(
+  repeated_loo_mseout,
+  probs = c(0.025, 0.975)
+)
+loo_stability <- data.frame(
+  model = "lm_reduced",
+  repetitions = B,
+  mean_MSEout = mean(repeated_loo_mseout),
+  sd_MSEout = sd(repeated_loo_mseout),
+  PI_lower_2.5 = loo_pi_95[1],
+  PI_upper_97.5 = loo_pi_95[2]
+)
+kable(loo_stability, digits = 6)
+```
+
+When k = nrow(cars), k-fold cross-validation becomes leave-one-out cross-validation.
+Each observation is used exactly once as the test set, and the remaining observations are used as the training set.
+
+To examine the stability of this result, I repeated the k = 392 CV of reduced linear model procedure 100 times and constructed an empirical 95% prediction interval from the repeated MSEout values.
+Unlike 10-fold CV, the MSEout should remain the same across repetitions because changing the random fold labels only changes the order of the folds, not which observations are tested.
+
+Therefore, the empirical prediction interval is expected to be extremely narrow or identical at both endpoints.
+This indicates that k = 392 CV is stable across repeated estimations.
+
+```{r}
+data.frame(
+  number_of_unique_MSEout_values = length(unique(round(repeated_loo_mseout, 10)))
+) |> kable()
+```
+
+The number of unique $\text{MSE}_\text{out}$ values is one, which confirms that the repeated k = 392 CV estimates are stable.
+
+### (iv)
+
+```{r}
+# Combine the original in-sample fitting error from Question 1
+# with the k = 392 cross-validation prediction error.
+LOO_cv_results$model <- rownames(LOO_cv_results)
+rownames(LOO_cv_results) <- NULL
+comparison_k392 <- merge(
+  mse_in_results,
+  LOO_cv_results[, c("model", "MSEout")],
+  by = "model"
+)
+names(comparison_k392)[names(comparison_k392) == "MSEout"] <- "MSEout_k392"
+# Select the full and reduced model pairs
+full_reduced_comparison <- comparison_k392[
+  comparison_k392$model %in% c(
+    "lm_full",
+    "lm_reduced",
+    "rt_full",
+    "rt_reduced"
+  ),
+]
+kable(full_reduced_comparison, digits = 3)
+```
+
+To examine whether multicollinearity hurts model performance, I compare the full models with their reduced counterparts. For linear regression, this means comparing lm_full and lm_reduced. For regression trees, this means comparing rt_full and rt_reduced.
+
+The full linear model includes all original predictors, while the reduced linear model removes some variables that may create multicollinearity. If the full model has a lower MSEin than the reduced model, this is expected because the full model has more predictors and therefore more flexibility to fit the training data. However, the more important question for prediction is whether the full model also has a lower MSEout_k392.
+
+If the full and reduced models have similar MSEout_k392, then multicollinearity does not appear to seriously damage prediction performance in this dataset. This is because multicollinearity usually affects the stability and interpretation of individual regression coefficients more than it affects the model's fitted or predicted values.
+
+Therefore, based on the comparison between the full and reduced models, multicollinearity does not necessarily hurt fit error or prediction error in a serious way. Its main danger is interpretive: when predictors are highly correlated, it becomes difficult to determine the separate effect of each predictor.
+
+### (v)
+
+```{r}
+poly_comparison <- comparison_k392[
+  comparison_k392$model %in% c(
+    "lm_poly2_reduced",
+    "lm_poly6_reduced"
+  ),
+]
+kable(poly_comparison, digits = 3)
+```
+
+To examine the effect of adding more higher-order terms, I compare the reduced quadratic model with the reduced 6th-order polynomial model. The reduced quadratic model includes second-degree polynomial terms for weight and acceleration, while the reduced 6th-order model includes polynomial terms up to degree 6.
+
+The 6th-order polynomial model has a lower MSEin than the reduced quadratic model, so adding higher-order terms improves in-sample fit. However, its MSEout_k392 is higher than the reduced quadratic model, so the additional complexity hurts out-of-sample prediction. 
+
+This suggests overfitting: the more complex model fits the training data better but generalizes worse.

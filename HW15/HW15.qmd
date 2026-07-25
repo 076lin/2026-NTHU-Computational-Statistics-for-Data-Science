@@ -1,0 +1,413 @@
+---
+title: "CSDS HW15"
+date: today
+date-format: "YYYY MMMM DD"
+format: 
+    typst:
+        papersize: a4
+        margin:
+            top: 2cm
+            bottom: 2cm
+        include-in-header:
+            - text: |
+                #set page(header: align(right)[111020003])
+---
+
+```{=typst}
+#outline(title: "Contents", indent: 2em)
+#pagebreak()
+```
+# Setup
+
+```{r}
+#| warning: false
+library(rpart)
+library(rpart.plot)
+df <- read.csv("insurance.csv")
+df <- na.omit(df)
+df$sex <- as.factor(df$sex)
+df$smoker <- as.factor(df$smoker)
+df$region <- as.factor(df$region)
+rmse <- function(y, yhat) { sqrt(mean((y - yhat)^2)) }
+```
+
+# Q1
+
+## (a)
+
+```{r}
+#| warning: false
+#| results: hold
+ols_model <- lm(charges ~ ., data = df)
+ols_summary <- summary(ols_model)
+print(ols_summary)
+coef_table <- as.data.frame(ols_summary$coefficients)
+coef_table$variable <- rownames(coef_table)
+rownames(coef_table) <- NULL
+names(coef_table) <- c("estimate", "std_error", "t_value", "p_value", "variable")
+coef_table_no_intercept <- subset(coef_table, variable != "(Intercept)")
+alpha <- 0.05
+sig_table <- subset(coef_table_no_intercept, p_value < alpha)
+if (nrow(sig_table) == 0) {
+  cat("At alpha =", alpha, 
+      ", no predictor is statistically significantly related to charges.\n")
+} else {
+  cat("At alpha =", alpha, 
+      ", the following predictors are statistically significantly related to charges:\n\n")
+  print(sig_table[, c("variable", "estimate", "p_value")])
+  cat("\nThe significant predictors are ",
+      paste(sig_table$variable, collapse = ", "), ".\n", sep = "")
+}
+```
+
+## (b)
+
+```{r}
+tree_model <- rpart(charges ~ ., data = df, method = "anova")
+print(tree_model)
+```
+
+### (i)
+
+```{r}
+rpart.plot(tree_model)
+```
+
+### (ii)
+
+The depth of tree is 2.
+
+### (iii)
+
+```{r}
+leaf_nodes <- rownames(tree_model$frame[tree_model$frame$var == "<leaf>", ])
+path.rpart(tree_model, nodes = as.numeric(leaf_nodes))
+```
+
+The tree suggests 4 leaf groups.
+
+# Q2
+
+## (a)
+
+```{r}
+#| cache: true
+n <- nrow(df)
+ols_pred <- numeric(n)
+for (i in 1:n) {
+  train_data <- df[-i, ]
+  test_data <- df[i, ]
+  ols_i <- lm(charges ~ ., data = train_data)
+  ols_pred[i] <- predict(ols_i, newdata = test_data)
+}
+rmse(df$charges, ols_pred)
+```
+
+The leave one out cross validation $\text{RMSE}_\text{out}$ for the OLS regression model is `r rmse(df$charges, ols_pred)`.
+
+##  (b)
+
+```{r}
+#| cache: true
+tree_pred <- numeric(n)
+for (i in 1:n) {
+  train_data <- df[-i, ]
+  test_data <- df[i, ]
+  tree_i <- rpart(charges ~ ., data = train_data, method = "anova")
+  tree_pred[i] <- predict(tree_i, newdata = test_data)
+}
+rmse(df$charges, tree_pred)
+```
+
+The leave one out cross validation $\text{RMSE}_\text{out}$ for the decision tree model is `r rmse(df$charges, tree_pred)`.
+
+# Q3
+
+```{r}
+set.seed(111020003)
+train_id <- sample(1:n, size = 0.8 * n)
+train <- df[train_id, ]
+test <- df[-train_id, ]
+```
+
+## (a)
+
+```{r}
+bagged_learn <- function(data, formula, model_type = "lm", B = 100) {
+    models <- vector("list", B)
+    size_n <- nrow(data)
+    for (b in 1:B) {
+        boot_id <- sample(1:size_n, size = size_n, replace = TRUE)
+        boot_data <- data[boot_id, ]
+        if (model_type == "lm") {
+            models[[b]] <- lm(formula, data = boot_data)
+        } else if (model_type == "tree") {
+            models[[b]] <- rpart(formula, data = boot_data, method = "anova")
+        }
+    }
+    return(models)
+}
+bagged_predict <- function(models, newdata) {
+    pred_mat <- sapply(models, function(m) { predict(m, newdata = newdata) })
+    rowMeans(pred_mat)
+}
+```
+
+## (b)
+
+```{r}
+#| cache: true
+set.seed(111020003)
+formula <- charges ~ .
+bag_ols <- bagged_learn(train, formula, model_type = "lm", B = 100)
+bag_ols_pred <- bagged_predict(bag_ols, test)
+rmse(test$charges, bag_ols_pred)
+```
+
+The $\text{RMSE}_\text{out}$ for the bagged OLS regression is `r rmse(test$charges, bag_ols_pred)`.
+
+## (c)
+
+```{r}
+#| cache: true
+set.seed(111020003)
+bag_tree <- bagged_learn(train, formula, model_type = "tree", B = 100)
+bag_tree_pred <- bagged_predict(bag_tree, test)
+rmse(test$charges, bag_tree_pred)
+```
+
+The $\text{RMSE}_\text{out}$ for the bagged decision tree is `r rmse(test$charges, bag_tree_pred)`.
+
+# Q4
+
+## (a)
+
+```{r}
+boosted_learn <- function(data, formula, model_type = "lm", M = 100, lr = 0.1) {
+    y <- data$charges
+    init_pred <- mean(y)
+    current_pred <- rep(init_pred, nrow(data))
+    models <- vector("list", M)
+    for (m in 1:M) {
+        residual <- y - current_pred
+        boost_data <- data
+        boost_data$residual <- residual
+        boost_formula <- residual ~ . - charges
+        if (model_type == "lm") {
+            models[[m]] <- lm(boost_formula, data = boost_data)
+        } else if (model_type == "tree") {
+            models[[m]] <- rpart(boost_formula, data = boost_data,
+                                 method = "anova")
+        }
+        current_pred <- current_pred + 
+                        lr * predict(models[[m]], newdata = boost_data)
+    }
+    return(list(init_pred = init_pred, models = models, lr = lr))
+}
+boosted_predict <- function(boost_model, newdata) {
+    pred <- rep(boost_model$init_pred, nrow(newdata))
+    for (m in boost_model$models) {
+        pred <- pred + boost_model$lr * predict(m, newdata = newdata)
+    }
+    return(pred)
+}
+```
+
+## (b)
+
+```{r}
+boost_ols <- boosted_learn(train, formula, model_type = "lm", M = 100, lr = 0.1)
+boost_ols_pred <- boosted_predict(boost_ols, test)
+rmse(test$charges, boost_ols_pred)
+```
+
+The $\text{RMSE}_\text{out}$ for the Boosted OLS regression is `r rmse(test$charges, boost_ols_pred)`.
+
+## (c)
+
+```{r}
+boost_tree <- boosted_learn(train, formula, model_type = "tree", M = 100, lr = 0.1)
+boost_tree_pred <- boosted_predict(boost_tree, test)
+rmse(test$charges, boost_tree_pred)
+```
+
+The $\text{RMSE}_\text{out}$ for the Boosted decision tree is `r rmse(test$charges, boost_tree_pred)`.
+
+# Q5
+
+## Note on random seed and reproducibility
+
+In Question 5, I fixed the random seed during the validation procedure and the final model fitting. This is because both bagging and the train-validation-test split involve randomness. If the random seed is not fixed, the bootstrap samples used during validation and final refitting may differ, making the selected model’s final RMSEout harder to reproduce exactly.
+
+Therefore, the purpose of fixing the random seed is to make the validation results and the final test RMSEout reproducible. In particular, for bagging, the bootstrap samples depend on random sampling, so fixing the seed ensures that the final model can be reproduced under the same selected maximum depth.
+
+## Data set split
+
+```{r}
+set.seed(111020003)
+n <- nrow(df)
+id <- sample(1:n)
+train_id <- id[1:floor(0.7 * n)]
+valid_id <- id[(floor(0.7 * n) + 1):floor(0.85 * n)]
+test_id <- id[(floor(0.85 * n) + 1):n]
+train70 <- df[train_id, ]
+valid15 <- df[valid_id, ]
+test15 <- df[test_id, ]
+```
+
+## (a)
+
+```{r}
+bagged_tree_learn_depth <- function(data, formula, B = 100, maxdepth = 1) {
+    models <- vector("list", B)
+    size_n <- nrow(data)
+    for (b in 1:B) {
+        boot_id <- sample(1:size_n, size = size_n, replace = TRUE)
+        boot_data <- data[boot_id, ]
+        models[[b]] <- rpart(formula, data = boot_data, method = "anova",
+                             control = rpart.control(maxdepth = maxdepth)
+        )
+    }
+    return(models)
+}
+```
+
+```{r}
+#| cache: true
+#| results: hold
+depth_results <- data.frame(depth = integer(), valid_rmse = numeric())
+for (d in 1:10) {
+    set.seed(111020003)
+    models_d <- bagged_tree_learn_depth(train70, formula, B = 100, maxdepth = d)
+    pred_valid <- bagged_predict(models_d, valid15)
+    valid_rmse <- rmse(valid15$charges, pred_valid)
+    depth_results <- rbind(depth_results, 
+                           data.frame(depth = d, valid_rmse = valid_rmse))
+}
+print(depth_results)
+```
+
+For the bagged decision tree, I increased the maximum tree depth from 1 to 10 and computed the validation RMSE for each depth. To make the comparison fair, I fixed the random seed so that the bootstrap samples were generated consistently across different maximum depths.
+
+The validation RMSE decreased from depth 1 to depth 3, but remained unchanged from depth 3 onward. This suggests that, under the default rpart settings, increasing maxdepth beyond 3 did not actually produce more complex effective trees. This is likely because rpart's default complexity pruning stopped further useful splits. Therefore, the model effectively stopped improving at depth 3.
+
+Since the validation RMSE did not decrease after maxdepth = 3, I selected maxdepth = 3 as the simplest model with the lowest validation RMSE. The RMSE did not increase, but it stopped improving, likely because the default rpart complexity-pruning rule limited further effective splits.
+
+```{r}
+set.seed(111020003)
+final_bag_tree <- bagged_tree_learn_depth(train70, formula, B = 100, maxdepth = 3)
+final_bag_pred <- bagged_predict(final_bag_tree, test15)
+rmse(test15$charges, final_bag_pred)
+```
+
+The $\text{RMSE}_\text{out}$ for the final model is `r rmse(test15$charges, final_bag_pred)`.
+
+## (b)
+
+```{r}
+boosted_tree_learn_depth <- function(data, M = 100, lr = 0.1, maxdepth = 1) {
+    y <- data$charges
+    init_pred <- mean(y)
+    current_pred <- rep(init_pred, nrow(data))
+    models <- vector("list", M)
+    for (m in 1:M) {
+        residual <- y - current_pred
+        boost_data <- data
+        boost_data$residual <- residual
+        models[[m]] <- rpart(
+            residual ~ age + sex + bmi + children + smoker + region,
+            data = boost_data,
+            method = "anova",
+            control = rpart.control(maxdepth = maxdepth)
+        )
+        current_pred <- current_pred + lr * predict(models[[m]], newdata = boost_data)
+    }
+    return(list(init_pred = init_pred, models = models, lr = lr))
+}
+```
+
+### Run grid search
+
+```{r}
+#| cache: true
+depth_grid <- 1:10
+lr_grid <- seq(0.01, 0.20, by = 0.01)
+boost_results <- data.frame(
+    depth = integer(),
+    lr = numeric(),
+    valid_rmse = numeric()
+)
+for (d in depth_grid) {
+    for (eta in lr_grid) {
+        set.seed(111020003)
+        model <- boosted_tree_learn_depth(
+            train70,
+            M = 100,
+            lr = eta,
+            maxdepth = d
+        )
+        pred_valid <- boosted_predict(model, valid15)
+        valid_rmse <- rmse(valid15$charges, pred_valid)
+        boost_results <- rbind(boost_results, 
+                               data.frame(
+                               depth = d,
+                               lr = eta,
+                               valid_rmse = valid_rmse
+                               ))
+    }
+}
+```
+
+### Result of grid search
+
+```{r}
+#| warning: false
+#| message: false
+#| results: hold
+library(dplyr)
+library(tidyr)
+library(knitr)
+boost_results_small <- boost_results %>%
+    mutate(lr_label = sprintf("%.2f", lr), valid_rmse = round(valid_rmse, 3))
+lr_groups <- split(
+    sort(unique(boost_results_small$lr_label)),
+    ceiling(seq_along(sort(unique(boost_results_small$lr_label))) / 5)
+)
+for (i in seq_along(lr_groups)) {
+    selected_lrs <- lr_groups[[i]]
+    table_i <- boost_results_small %>%
+        filter(lr_label %in% selected_lrs) %>%
+        select(depth, lr_label, valid_rmse) %>%
+        pivot_wider(
+            names_from = lr_label,
+            values_from = valid_rmse
+        ) %>%
+        arrange(depth)
+    print(
+        kable(
+        table_i,
+        caption = paste(
+            "Validation RMSE Matrix for Learning Rates",
+            min(selected_lrs), "to", max(selected_lrs)
+            )
+        )
+    )
+}
+best_boost <- boost_results %>%
+    slice_min(valid_rmse, n = 1, with_ties = FALSE)
+cat("\nThe overall best setting is max depth = ", best_boost$depth,
+    " and learning rate = ", best_boost$lr,
+    " with validation RMSE = ", round(best_boost$valid_rmse, 3), ".\n", sep = "")
+```
+
+### Final model $\text{RMSE}_\text{out}$
+
+```{r}
+set.seed(111020003)
+best_model <- boosted_tree_learn_depth(train70, M = 100, lr = best_boost$lr,
+                                       maxdepth = best_boost$depth)
+pred_test <- boosted_predict(best_model, test15)
+rmse(test15$charges, pred_test)
+```
+
+The $\text{RMSE}_\text{out}$ for the final model is `r rmse(test15$charges, pred_test)`.

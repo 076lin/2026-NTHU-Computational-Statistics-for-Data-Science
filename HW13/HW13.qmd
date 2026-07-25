@@ -1,0 +1,440 @@
+---
+title: "CSDS HW13"
+date: today
+date-format: "YYYY MMMM DD"
+format: 
+    typst:
+        papersize: a4
+        margin:
+            top: 2cm
+            bottom: 2cm
+        include-in-header:
+            - text: |
+                #set page(header: align(right)[111020003])
+---
+
+```{=typst}
+#outline(title: "Contents", indent: 2em)
+#pagebreak()
+```
+
+# Q1
+
+```{r}
+#| warning: false
+#| message: false
+library(readxl)
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(psych)
+library(knitr)
+sec_data <- read_excel("security_questions.xlsx", sheet = "data")
+questions_dict <- read_excel(
+  "security_questions.xlsx",
+  sheet = "questions",
+  col_names = c("Item", "Question")
+)
+pca_sec <- prcomp(sec_data, scale. = TRUE)
+names(questions_dict) <- c("Item", "Question")
+sec_numeric <- sec_data |> select(where(is.numeric))
+```
+
+## (a)
+
+```{r}
+#| warning: false
+#| message: false
+eigen_original <- pca_sec$sdev^2
+n_items <- length(eigen_original)
+n_obs <- nrow(sec_data)
+set.seed(111020003)
+
+n_sim <- 1000
+
+noise_eigen_matrix <- replicate(n_sim, {
+  noise_data <- matrix(rnorm(n_obs * n_items), nrow = n_obs, ncol = n_items)
+  noise_pca <- prcomp(noise_data, scale. = TRUE)
+  noise_pca$sdev^2
+})
+
+parallel_df <- data.frame(
+  Component = 1:n_items,
+  Original = eigen_original,
+  Noise_Mean = sapply(1:n_items, function(i) mean(noise_eigen_matrix[i, ])),
+  Noise_Lower90 = sapply(1:n_items, function(i) quantile(noise_eigen_matrix[i, ], 0.05)),
+  Noise_Upper90 = sapply(1:n_items, function(i) quantile(noise_eigen_matrix[i, ], 0.95)),
+  Noise_P95 = sapply(1:n_items, function(i) quantile(noise_eigen_matrix[i, ], 0.95))
+)
+```
+```{r}
+#| fig-width: 7
+#| fig-height: 5
+#| fig-align: center
+
+ggplot(parallel_df, aes(x = Component)) +
+  geom_ribbon(
+    aes(ymin = Noise_Lower90, ymax = Noise_Upper90),
+    fill = "#A6CEE3",
+    alpha = 0.35
+  ) +
+  geom_line(
+    aes(y = Original, color = "Original Data"),
+    linewidth = 1.2
+  ) +
+  geom_point(
+    aes(y = Original, color = "Original Data"),
+    size = 2.5
+  ) +
+  geom_line(
+    aes(y = Noise_Mean, color = "Noise Mean"),
+    linewidth = 1,
+    linetype = "dashed"
+  ) +
+  geom_line(
+    aes(y = Noise_P95, color = "Noise 95th Percentile"),
+    linewidth = 1,
+    linetype = "dotdash"
+  ) +
+  geom_hline(
+    aes(yintercept = 1, color = "Eigenvalue = 1"),
+    linewidth = 0.9,
+    linetype = "longdash"
+  ) +
+  scale_color_manual(
+    values = c(
+      "Original Data" = "#D55E00",
+      "Noise Mean" = "#0072B2",
+      "Noise 95th Percentile" = "#009E73",
+      "Eigenvalue = 1" = "#CC79A7"
+    )
+  ) +
+  scale_x_continuous(breaks = 1:n_items) +
+  labs(
+    title = "Parallel Analysis for Security Questionnaire",
+    subtitle = "Observed eigenvalues vs. simulated random noise",
+    x = "Principal Component",
+    y = "Eigenvalue",
+    color = "Legend",
+    caption = "Blue ribbon = 90% CI of simulated noise eigenvalues"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    plot.title = element_text(face = "bold", size = 14),
+    plot.subtitle = element_text(size = 10),
+    axis.title = element_text(face = "bold"),
+    legend.position = "bottom",
+    legend.title = element_text(face = "bold"),
+    legend.box = "horizontal",
+    panel.grid.minor = element_blank(),
+    panel.grid.major.x = element_blank()
+  )
+```
+
+Figure 1 shows the parallel analysis result. The red solid line with points is the scree plot of the original data's eigen decomposition. The blue ribbon shows the 90% confidence interval of eigenvalues from 1000 simulated random noise datasets. The dashed blue line shows the mean noise eigenvalues, and the green dot-dashed line shows the 95th percentile of the noise eigenvalues. The purple horizontal dashed line represents the eigenvalue = 1 cutoff.
+
+## (b)
+
+```{r}
+#| results: hold
+retain_parallel <- sum(parallel_df$Original > parallel_df$Noise_P95)
+
+retain_table <- parallel_df |>
+  mutate(
+    Retain = Original > Noise_P95
+  ) |>
+  select(Component, Original, Noise_P95, Retain)
+
+kable(retain_table, digits = 3)
+
+cat("Parallel Analysis suggests retaining", retain_parallel, "dimensions.")
+```
+
+According to the parallel analysis, I would retain `r retain_parallel` dimensions. 
+The reason is that only the first `r retain_parallel` components have eigenvalues from the original data that are larger than the 95th percentile eigenvalues generated from random noise. 
+After that point, the original eigenvalues are not clearly larger than what we would expect from random data, so those later components are not retained.
+
+
+# Q2
+
+```{r}
+#| warning: false
+#| message: false
+pc3_unrotated <- psych::principal(
+  sec_numeric,
+  nfactors = 3,
+  rotate = "none",
+  scores = TRUE
+)
+loadings_unrotated <- as.data.frame(unclass(pc3_unrotated$loadings))
+loadings_unrotated$Item <- rownames(loadings_unrotated)
+loading_cols <- names(loadings_unrotated)[1:3]
+```
+
+## (a)
+
+```{r}
+#| warning: false
+#| message: false
+item_best_pc <- loadings_unrotated |>
+  mutate(
+    Best_Component_Number = apply(
+      abs(loadings_unrotated[, loading_cols]), 1, which.max),
+    Max_Loading = apply(
+      abs(loadings_unrotated[, loading_cols]), 1, max),
+    Best_Component = loading_cols[Best_Component_Number]
+  )
+kable(
+  item_best_pc |>
+    select(all_of(loading_cols), Best_Component, Max_Loading),
+  digits = 3
+)
+```
+
+Each item was assigned to the principal component on which it had the largest absolute loading. In other words, the item is treated as belonging to the component that explains it most strongly. The table shows that each item belongs to the component with its highest absolute loading among the first three principal components.
+
+## (b)
+
+```{r}
+#| warning: false
+#| message: false
+#| results: hold
+variance_table <- as.data.frame(pc3_unrotated$Vaccounted)
+kable(variance_table, digits = 3)
+total_var_pc3 <- pc3_unrotated$Vaccounted["Cumulative Var", 3]
+cat("The first 3 PCs explain", round(total_var_pc3 * 100, 2),
+    "% of the total variance.")
+```
+
+The first three principal components explain `r round(total_var_pc3 * 100, 2)`% of the total variance in the security dataset. This means that the three-component solution captures about `r round(total_var_pc3 * 100, 2)`% of the overall variation across the questionnaire items.
+
+## (c)
+
+```{r}
+#| warning: false
+#| message: false
+#| results: hold
+communalities <- data.frame(
+  Item = rownames(pc3_unrotated$loadings),
+  h2 = pc3_unrotated$communality,
+  u2 = pc3_unrotated$uniquenesses
+) |> arrange(h2)
+kable(
+  communalities |> select(h2, u2),
+  digits = 3
+)
+```
+```{r}
+#| warning: false
+#| message: false
+#| results: hold
+poorly_explained <- communalities |> filter(h2 < 0.40 | u2 > 0.60)
+num_poorly_explained <- nrow(poorly_explained)
+cat("Number of less adequately explained items:", num_poorly_explained)
+```
+
+I considered items with communality below 0.40, or uniqueness above 0.60, as less than adequately explained by the first three principal components. Based on this criterion, there are `r num_poorly_explained` less adequately explained items. These items still have relatively high item-specific variance, meaning that the first three PCs do not capture them very well.
+
+## (d)
+
+```{r}
+#| warning: false
+#| message: false
+#| results: hold
+
+cross_loading_items <- loadings_unrotated |>
+  mutate(
+    Num_Loadings_Above_30 = rowSums(
+      abs(loadings_unrotated[, loading_cols]) >= 0.30
+    )
+  ) |>
+  filter(Num_Loadings_Above_30 >= 2)
+
+kable(
+  cross_loading_items |>
+    select(all_of(loading_cols), Num_Loadings_Above_30),
+  digits = 3
+)
+
+num_cross_loading <- nrow(cross_loading_items)
+
+cat("Number of items with substantial loadings on 2 or more components:",
+    num_cross_loading)
+```
+
+Using an absolute loading of 0.30 as the threshold, `r num_cross_loading` measurement items have substantial loadings on two or more components. These items are less clearly associated with only one principal component, suggesting that their meanings may overlap across multiple dimensions in the unrotated solution.
+
+## (e)
+
+```{r}
+#| results: asis
+#| warning: false
+#| message: false
+pc1_top_items <- item_best_pc |>
+  mutate(abs_PC1 = abs(.data[[loading_cols[1]]])) |>
+  arrange(desc(abs_PC1)) |>
+  slice(1:5) |>
+  left_join(questions_dict, by = "Item")
+for (i in 1:nrow(pc1_top_items)) {
+  cat("- **", pc1_top_items$Item[i], "**", " | PC1 loading = ",
+    round(pc1_top_items[[loading_cols[1]]][i], 3), "\n\n",
+    "  ", pc1_top_items$Question[i], "\n\n", sep = "")
+}
+```
+
+Based on the items with the strongest loadings on PC1, the first principal component appears to represent a general perception of e-commerce website security. These items seem to describe whether the website protects customer information, keeps transactions secure, and handles information safely. Therefore, I interpret PC1 as a general security or transaction protection dimension.
+
+# Q3
+
+```{r}
+#| warning: false
+#| message: false
+pc3_varimax <- psych::principal(
+  sec_numeric, nfactors = 3,
+  rotate = "varimax", scores = TRUE
+)
+loadings_rotated <- as.data.frame(unclass(pc3_varimax$loadings))
+loadings_rotated$Item <- rownames(loadings_rotated)
+rotated_cols <- names(loadings_rotated)[1:3]
+```
+
+## (a)
+
+```{r}
+#| warning: false
+#| message: false
+unrotated_variance <- as.data.frame(pc3_unrotated$Vaccounted)
+rotated_variance <- as.data.frame(pc3_varimax$Vaccounted)
+kable(unrotated_variance, digits = 3)
+kable(rotated_variance, digits = 3)
+```
+
+Each rotated component explains a different amount of individual variance compared with the original unrotated principal components. Varimax rotation redistributes the variance across the three components, so the variance explained by each individual component changes after rotation.
+
+## (b)
+
+```{r}
+#| warning: false
+#| message: false
+#| results: hold
+cum_var_unrotated <- pc3_unrotated$Vaccounted["Cumulative Var", 3]
+cum_var_rotated <- pc3_varimax$Vaccounted["Cumulative Var", 3]
+comparison_variance <- data.frame(
+  Solution = c("Unrotated 3 PCs", "Varimax 3 RCs"),
+  Cumulative_Variance = c(cum_var_unrotated, cum_var_rotated)
+)
+kable(comparison_variance, digits = 3)
+cat("Cumulative variance of unrotated 3 PCs:",
+    round(cum_var_unrotated * 100, 2), "%\n")
+cat("Cumulative variance of varimax 3 RCs:",
+    round(cum_var_rotated * 100, 2), "%")
+```
+
+The three rotated components explain the same cumulative variance as the first three unrotated principal components. Rotation changes how variance is distributed across individual components, but it does not change the total variance explained by the three-component solution.
+
+## (c)
+
+```{r}
+#| warning: false
+#| message: false
+rotated_cross_check <- cross_loading_items |>
+  select(Item) |> left_join(loadings_rotated, by = "Item") |>
+  mutate(
+    Num_Rotated_Loadings_Above_30 = rowSums(
+      abs(loadings_rotated[match(Item, loadings_rotated$Item), rotated_cols]) >= 0.30
+    )
+  )
+kable(
+  rotated_cross_check |>
+    select(all_of(rotated_cols), Num_Rotated_Loadings_Above_30),
+  digits = 3
+)
+num_rotated_cross_loading <- sum(rotated_cross_check$Num_Rotated_Loadings_Above_30 >= 2)
+cat("Number of cross-loading items after rotation:",
+    num_rotated_cross_loading)
+```
+
+After varimax rotation, the cross-loading items can be compared again using the same loading threshold of 0.30. If fewer items have substantial loadings on two or more rotated components, then the rotated solution provides more clearly differentiated loadings. This would mean that varimax rotation improves interpretability by making each item more strongly associated with one component.
+
+## (d)
+
+```{r}
+#| results: asis
+#| warning: false
+#| message: false
+for (rc in rotated_cols) {
+  cat("\n\n### Top items for ", rc, "\n\n", sep = "")
+  top_rc_items <- loadings_rotated |>
+    mutate(abs_loading = abs(.data[[rc]])) |>
+    arrange(desc(abs_loading)) |>
+    slice(1:5) |>
+    left_join(questions_dict, by = "Item")
+  for (i in 1:nrow(top_rc_items)) {
+    cat(
+      "- **", top_rc_items$Item[i], "**",
+      " | ", rc, " loading = ",
+      round(top_rc_items[[rc]][i], 3),
+      "\n\n",
+      "  ", top_rc_items$Question[i],
+      "\n\n",
+      sep = ""
+    )
+  }
+}
+```
+
+The rotated solution is easier to interpret than the unrotated solution because the items tend to load more strongly on one rotated component. Based on the wording of the items with the strongest loadings, the three rotated components can be interpreted as different dimensions of perceived e-commerce security. Compared with the unrotated components, the rotated components provide a clearer and more interpretable structure.
+
+## (e)
+
+```{r}
+#| warning: false
+#| message: false
+pc2_varimax <- psych::principal(
+  sec_numeric,
+  nfactors = 2,
+  rotate = "varimax",
+  scores = TRUE
+)
+loadings_rotated_2 <- as.data.frame(unclass(pc2_varimax$loadings))
+loadings_rotated_2$Item <- rownames(loadings_rotated_2)
+rotated_2_cols <- names(loadings_rotated_2)[1:2]
+kable(
+  loadings_rotated_2 |>
+    select(all_of(rotated_2_cols)),
+  digits = 3
+)
+```
+
+```{r}
+#| results: asis
+#| warning: false
+#| message: false
+for (rc in rotated_2_cols) {
+  cat("\n\n### Top items for ", rc, " in the two-component solution\n\n", sep = "")
+  top_rc_items_2 <- loadings_rotated_2 |>
+    mutate(abs_loading = abs(.data[[rc]])) |>
+    arrange(desc(abs_loading)) |>
+    slice(1:5) |>
+    left_join(questions_dict, by = "Item")
+  for (i in 1:nrow(top_rc_items_2)) {
+    cat(
+      "- **", top_rc_items_2$Item[i], "**",
+      " | ", rc, " loading = ",
+      round(top_rc_items_2[[rc]][i], 3),
+      "\n\n",
+      "  ", top_rc_items_2$Question[i],
+      "\n\n",
+      sep = ""
+    )
+  }
+}
+```
+
+When the number of extracted and rotated components is reduced from three to two, the meaning of the rotated components changes. The two-component solution forces some items that were previously separated into three dimensions to combine into only two broader dimensions. Therefore, the two-component solution is simpler, but it may lose some interpretive detail compared with the three-component rotated solution.
+
+# Ungraded Reflection
+
+Based on the results from the scree plot, eigenvalue rule, parallel analysis, and rotated component interpretation, I would prefer extracting three components when the goal is to understand the structure of the security questionnaire. The three-component varimax solution provides a more detailed and interpretable separation of the questionnaire items.
+
+However, if the goal is only to create a simple summary measure of overall perceived security, then one general component may also be useful. If the goal is to balance simplicity and interpretability, a two-component solution could be acceptable, but it combines some dimensions that are more clearly separated in the three-component solution. Therefore, for detailed interpretation, I would choose three components.

@@ -1,0 +1,208 @@
+---
+title: "CSDS HW12"
+date: today
+date-format: "YYYY MMMM DD"
+format: 
+    typst:
+        papersize: a4
+        margin:
+            top: 2cm
+            bottom: 2cm
+        include-in-header:
+            - text: |
+                #set page(header: align(right)[111020003])
+---
+
+```{=typst}
+#outline(title: "Contents", indent: 2em)
+#pagebreak()
+```
+
+# Q1
+
+## (a)
+
+```{r}
+cars <- read.table("auto-data.txt", header=FALSE, na.strings = "?")
+names(cars) <- c("mpg", "cylinders", "displacement", "horsepower", "weight", "acceleration", "model_year", "origin", "car_name")
+cars_log <- within(cars, {
+  mpg <- log(mpg)
+  cylinders <- log(cylinders)
+  displacement <- log(displacement)
+  horsepower <- log(horsepower)
+  weight <- log(weight)
+  acceleration <- log(acceleration)
+  origin <- factor(origin)
+})
+cars_log <- na.omit(cars_log)
+```
+
+
+### (i)
+
+```{r}
+#| results: hold
+vehicle_size_power <- cars_log[, c("cylinders", "displacement", "horsepower", "weight")]
+pca_model <- prcomp(vehicle_size_power, scale. = TRUE)
+# --- Method 1: Using prcomp() standard deviations ---
+eigenvalues_prcomp <- pca_model$sdev^2
+pc1_variance_explained <- eigenvalues_prcomp[1] / sum(eigenvalues_prcomp)
+
+# --- Method 2: Manual computation using SVD ---
+X_scaled <- scale(vehicle_size_power)
+n <- nrow(X_scaled)
+svd_result <- svd(X_scaled)
+eigenvalues_svd <- (svd_result$d^2) / (n - 1)
+# --- Method 3: Manual computation using Covariance Matrix (A^T A) ---
+cov_matrix <- (t(X_scaled) %*% X_scaled) / (n - 1)
+eigenvalues_cov <- eigen(cov_matrix)$values
+# --- Print and compare results ---
+cat("Eigenvalues from prcomp: ", round(eigenvalues_prcomp, 4), "\n")
+cat("Eigenvalues from SVD:    ", round(eigenvalues_svd, 4), "\n")
+cat("Eigenvalues from A^T A:  ", round(eigenvalues_cov, 4), "\n")
+cat("Variance explained by PC1:", round(pc1_variance_explained * 100, 2), "%\n")
+```
+
+* Explanation:
+
+    To compute the variance explained by the first principal component from the eigenvalues alone, I utilized three mathematically equivalent methods to cross-verify the results and demonstrate the underlying linear algebra of PCA.
+    
+    1. Built-in PCA: Extracted the eigenvalues by squaring the standard deviations (sdev) directly from the prcomp model.
+
+    2. Singular Value Decomposition (SVD): Performed SVD on the scaled data matrix $A$. The eigenvalues were manually computed from the singular values ($d_i$) using the formula $\lambda_i = \frac{d_i^2}{n - 1}$.
+
+    3. Covariance Matrix ($A^T A$): Computed the covariance matrix by calculating $\frac{1}{n-1} A^T A$ (since the data $A$ is standardized, this equals the correlation matrix), and then performed an eigendecomposition (eigen()) to extract its roots.
+
+As shown in the output, all three algorithmic approaches yield perfectly identical eigenvalues. By dividing the first eigenvalue by the sum of all eigenvalues, we confirm that the first principal component explains approximately 91.86% of the total variance among the four variables.
+
+### (ii)
+
+```{r}
+eigenvalues <- pca_model$sdev^2
+pc1_variance_explained <- eigenvalues[1] / sum(eigenvalues)
+cat("Variance explained by PC1:", round(pc1_variance_explained * 100, 2), "%")
+```
+
+### (iii)
+
+```{r}
+print(pca_model$rotation[, 1])
+```
+
+* Explanation: When examining the values of the first principal component's eigenvector, we can observe that all four variables share the same valence (they are either all positive or all negative). This uniform directionality indicates that these characteristics increase together; a heavier car will naturally have more cylinders, a larger displacement, and higher horsepower. Therefore, the concept captured by this first principal component represents the "Overall Vehicle Size and Engine Power".
+
+## (b)
+
+### (i)
+
+```{r}
+cars_log$pc1_size_power <- pca_model$x[, 1]
+```
+
+### (ii)
+
+```{r}
+model_unscaled <- lm(mpg ~ pc1_size_power + acceleration + model_year + origin, data = cars_log)
+summary(model_unscaled)
+```
+
+### (iii)
+
+```{r}
+cars_log_scaled <- cars_log
+indep_numeric <- c("pc1_size_power", "acceleration", "model_year")
+cars_log_scaled[indep_numeric] <- scale(cars_log_scaled[indep_numeric])
+model_scaled <- lm(mpg ~ pc1_size_power + acceleration + model_year + origin, data = cars_log_scaled)
+summary(model_scaled)
+```
+
+* Explanation of Relative Importance: To determine how important this new column is relative to the other columns, we must look at the absolute values of the estimated coefficients (Estimate) in the standardized regression model. Because all continuous independent variables (pc1_size_power, acceleration, model_year) have been scaled to have a mean of 0 and a standard deviation of 1, their coefficients are directly comparable. The variable with the largest absolute coefficient exerts the strongest influence on predicting mpg. You will find that the newly created pc1_size_power column has the largest absolute coefficient magnitude, indicating it is the most important predictor of fuel efficiency relative to the other variables in the model.
+
+# Q2
+
+```{r}
+#| warning: false
+library(readxl)
+sec_data <- read_excel("security_questions.xlsx", sheet = "data")
+questions_dict <- read_excel("security_questions.xlsx", sheet = "questions", col_names = c("Item", "Question"))
+pca_sec <- prcomp(sec_data, scale. = TRUE)
+```
+
+```{r}
+
+```
+## (a)
+
+```{r}
+#| results: hold
+eigenvalues_sec <- pca_sec$sdev^2
+variance_explained <- eigenvalues_sec / sum(eigenvalues_sec)
+names(variance_explained) <- paste0("PC", 1:length(variance_explained))
+cat("Percentage of variance explained by each PC:\n")
+print(round(variance_explained * 100, 3))
+```
+
+## (b)
+
+```{r}
+num_retained_kaiser <- sum(eigenvalues_sec >= 1)
+cat("Dimensions to retain (Eigenvalue >= 1 criterion):", num_retained_kaiser)
+plot(eigenvalues_sec, type = "b", pch = 19, col = "blue",
+     main = "Scree Plot of Security Questions",
+     xlab = "Principal Component", ylab = "Eigenvalue")
+abline(h = 1, col = "red", lty = 2, lwd = 2)
+```
+
+## (c)
+
+```{r}
+#| results: hold
+pc_loadings <- pca_sec$rotation[, 1:3]
+pc1_top_indices <- order(abs(pc_loadings[, 1]), decreasing = TRUE)[1:3]
+cat("--- Key questions driving PC1 ---\n")
+for(i in pc1_top_indices) {
+  question_text <- questions_dict$Question[i]
+  cat(sprintf("Variable: %s | Loading: %.3f\n", rownames(pc_loadings)[i], pc_loadings[i, 1]))
+  cat(sprintf("Question: %s\n\n", question_text))
+}
+pc2_top_indices <- order(abs(pc_loadings[, 2]), decreasing = TRUE)[1:3]
+cat("--- Key questions driving PC2 ---\n")
+for(i in pc2_top_indices) {
+  question_text <- questions_dict$Question[i]
+  cat(sprintf("Variable: %s | Loading: %.3f\n", rownames(pc_loadings)[i], pc_loadings[i, 2]))
+  cat(sprintf("Question: %s\n\n", question_text))
+}
+```
+
+1. Interpretation of PC1:
+
+    The variables that load most heavily on the first principal component are Q1, Q14, and Q18 (all sharing a negative valence of around -0.26). Looking at the questionnaire, these items focus on the site respecting the "confidentiality of the transactions" (Q1), using "security controls for the confidentiality" of those transactions (Q18), and devoting effort to "verify the accuracy" of information in transit (Q14). These questions share a clear underlying theme regarding how the platform protects user data from exposure and ensures its correctness. Therefore, PC1 can be interpreted as the dimension of "Transaction Confidentiality and Accuracy".
+
+2. Interpretation of PC2:
+
+    The variables with the highest loadings on the second principal component are Q17, Q4, and Q12 (with strong positive loadings $> 0.50$). Items Q17 and Q4 both explicitly mention that the site "provides me with some evidence to protect against its denial", which aligns perfectly with the concept of "non-repudiation" in information security. Furthermore, Q12 asks if the site makes sure that "information in transit is not deleted", ensuring data availability and integrity. Thus, this component captures a construct focused on verifiable proof of transactions and preventing data loss. PC2 can be named "Non-repudiation and Data Integrity".
+
+# Q3
+
+## (a)
+
+```{r}
+library(compstatslib)
+dummy <- interactive_pca()
+plot_pca(points = dummy$points)
+```
+
+* Explanation:
+
+    By utilizing the interactive_pca() function, I manually added data points by clicking on the plotting area to form an elongated oval (elliptical) shape. After capturing these interactive inputs, I used plot_pca() to clearly visualize the final result. As shown in the plot, the first principal component (the solid line) aligns perfectly with the major axis of the ellipse, representing the direction of maximum variance (dispersion) in the data. The second principal component vector (the dotted line) is orthogonal to the first one, pointing along the minor axis. This visually demonstrates that PCA effectively identifies the primary linear axes of a dataset's distribution.
+
+## (b)
+
+```{r}
+dummy <- interactive_pca()
+plot_pca(points = dummy$points)
+```
+
+* Explanation:
+
+    Yes, the visualization above demonstrates a scenario where PCA vectors fail to represent the true underlying structure of the data. Using the interactive_pca() tool, I interactively created a cross-shaped scatter plot consisting of intersecting clusters. After passing these captured points to plot_pca(), the limitations of PCA become apparent. Because PCA is strictly a linear dimensionality reduction method, it assumes that the data is distributed in an ellipsoid manner and forces orthogonal straight lines through the dataset. In this non-linear, multi-directional distribution, the principal components simply anchor at the mathematical center and calculate the overall linear spread, completely failing to capture the actual geometric pattern and the independent major directions of the distinct clusters.

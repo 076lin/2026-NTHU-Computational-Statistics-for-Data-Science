@@ -1,0 +1,223 @@
+---
+title: "CSDS HW11"
+date: today
+date-format: "YYYY MMMM DD"
+format: 
+    typst:
+        papersize: a4
+        margin:
+            top: 2cm
+            bottom: 2cm
+        include-in-header:
+            - text: |
+                #set page(header: align(right)[111020003])
+---
+
+```{=typst}
+#outline(title: "Contents", indent: 2em)
+#pagebreak()
+```
+
+# Q0
+
+```{r}
+cars <- read.table("auto-data.txt", header=FALSE, na.strings = "?")
+names(cars) <- c("mpg", "cylinders", "displacement", "horsepower", "weight", "acceleration", "model_year", "origin", "car_name")
+cars_log <- with(cars, data.frame(log(mpg), log(weight), log(acceleration), model_year, origin, cylinders))
+```
+
+# Q1
+
+## (a)
+
+### (i)
+
+```{r}
+mean_log_weight <- mean(cars_log$log.weight., na.rm = TRUE)
+light_cars <- subset(cars_log, log.weight. < mean_log_weight)
+heavy_cars <- subset(cars_log, log.weight. >= mean_log_weight)
+```
+
+### (ii&iii)
+
+```{r}
+#| message = FALSE
+library(ggplot2)
+cars_log$weight_group <- ifelse(cars_log$log.weight. < mean_log_weight, "Light", "Heavy")
+ggplot(cars_log, aes(x = log.acceleration., y = log.mpg., color = weight_group, shape = weight_group)) +
+  geom_point(alpha = 0.7, size = 2.5) +
+  geom_smooth(method = "lm", se = FALSE, linewidth = 1.2) +
+  scale_color_manual(values = c("Light" = "#2ca02c", "Heavy" = "#d62728")) +
+  labs(title = "Interaction Effect of Weight on Acceleration vs. MPG",
+       x = "Log Acceleration",
+       y = "Log MPG",
+       color = "Car Weight",
+       shape = "Car Weight") +
+  theme_minimal() +
+  theme(plot.title = element_text(hjust = 0.5, face = "bold"))
+```
+
+## (b)
+
+```{r}
+#| message = FALSE
+library(stargazer)
+model_light <- lm(log.mpg. ~ log.weight. + log.acceleration. + model_year + origin, data = light_cars)
+model_heavy <- lm(log.mpg. ~ log.weight. + log.acceleration. + model_year + origin, data = heavy_cars)
+stargazer(model_light, model_heavy, type = "text", column.labels = c("Light Cars", "Heavy Cars"), title = "Regression Results: Light vs Heavy Cars", digits = 3)
+```
+
+## (c)
+
+From an intuitive standpoint, it is evident that lighter vehicles consistently yield higher MPG values than heavier ones. While there is a visible difference in the acceleration-vs-MPG slopes between the two weight categories, this divergence may not indicate a genuine moderating effect of weight, but rather be a consequence of the log transformation applied to the data.
+
+# Q2
+
+## (a)
+
+Intuitively, weight serves as the primary independent variable (IV) because a vehicle's mass physically dictates the baseline energy required to move it, thereby directly affecting its mileage (MPG). Conversely, acceleration acts as a moderating variable. The performance tuning and acceleration capability of a car can change the strength or nature of the relationship between its weight and fuel efficiency. For instance, a heavy car tuned for high acceleration might experience a much steeper drop in MPG compared to a heavy car tuned for standard commuting.
+
+## (b)
+
+### (i)
+```{r}
+model_no_int <- lm(log.mpg. ~ log.weight. + log.acceleration. + model_year + origin, data = cars_log)
+summary(model_no_int)
+```
+
+### (ii)
+
+```{r}
+model_raw_int <- lm(log.mpg. ~ log.weight. * log.acceleration. + model_year + origin, data = cars_log)
+summary(model_raw_int)
+```
+
+### (iii)
+
+```{r}
+cars_log$mc_weight <- as.numeric(scale(cars_log$log.weight., center = TRUE, scale = FALSE))
+cars_log$mc_accel <- as.numeric(scale(cars_log$log.acceleration., center = TRUE, scale = FALSE))
+model_mc_int <- lm(log.mpg. ~ mc_weight * mc_accel + model_year + origin, data = cars_log)
+summary(model_mc_int)
+```
+
+### (iv)
+
+```{r}
+cars_log$raw_interaction <- cars_log$log.weight. * cars_log$log.acceleration.
+ortho_model <- lm(raw_interaction ~ log.weight. + log.acceleration., data = cars_log)
+cars_log$ortho_interaction <- residuals(ortho_model)
+model_ortho_int <- lm(log.mpg. ~ log.weight. + log.acceleration. + ortho_interaction + model_year + origin, data = cars_log)
+summary(model_ortho_int)
+```
+
+## (c)
+
+```{r}
+cars_log$mc_interaction <- cars_log$mc_weight * cars_log$mc_accel
+cor_data <- data.frame(
+  Log_Weight = cars_log$log.weight.,
+  Log_Accel = cars_log$log.acceleration.,
+  Raw_Int = cars_log$raw_interaction,
+  MC_Int = cars_log$mc_interaction,
+  Ortho_Int = cars_log$ortho_interaction
+)
+cor_table <- round(cor(cor_data), 3)
+print(cor_table)
+```
+
+Based on the correlation matrix, we can observe the following relationships between the interaction terms and the two main variables (log.weight and log.acceleration):
+
+* Raw Interaction: The raw interaction term is highly correlated with the main effects (e.g., $r = 0.853$ with log.acceleration). This indicates a severe risk of multicollinearity if included directly in the regression model, which could inflate standard errors and distort the main effects.
+* Mean-centered Interaction: By mean-centering the variables before multiplying them, the correlations with the main effects are significantly reduced (down to $r = -0.203$ for weight and $r = 0.351$ for acceleration). This strategy successfully mitigates the artificial multicollinearity caused by the interaction term.
+* Orthogonalized Interaction: The orthogonalized interaction term has a correlation of exactly $0.000$ with both log.weight and log.acceleration. Since it is derived from the residuals of a regression on the main effects, it is completely mathematically independent, representing the "pure" interaction effect without any overlap with the primary variables.
+
+## (d)
+
+```{r}
+library(compstatslib)
+plot_moderation_3d(formula = log.mpg. ~ mc_weight * mc_accel, data = cars_log)
+```
+
+# Q3
+
+```{r}
+cars_log$log.cylinders. <- log(cars_log$cylinders)
+```
+
+## (a)
+
+### (i)
+
+```{r}
+model1 <- lm(log.weight. ~ log.cylinders., data = cars_log)
+summary(model1)
+```
+
+### (ii)
+
+```{r}
+model2 <- lm(log.mpg. ~ log.weight. + log.cylinders. + log.acceleration. + model_year + origin, data = cars_log)
+summary(model2)
+```
+
+## (b)
+
+```{r}
+a_path <- coef(model1)["log.cylinders."]
+b_path <- coef(model2)["log.weight."]
+indirect_effect <- a_path * b_path
+cat("Indirect Effect of cylinders on mpg:", round(indirect_effect, 4))
+```
+
+The estimated indirect effect of the number of cylinders on MPG, mediated through car weight, is -0.682. This negative value indicates that an increase in the number of cylinders indirectly reduces fuel efficiency (MPG) because it contributes to a heavier car weight.
+
+## (c)
+
+### (i)
+
+```{r}
+#| results: hold
+#| warning: false
+library(boot)
+boot_mediation <- function(data, indices) {
+  d <- data[indices, ]
+  m1 <- lm(log.weight. ~ log.cylinders., data = d)
+  m2 <- lm(log.mpg. ~ log.weight. + log.cylinders. + log.acceleration. + 
+             model_year + origin, data = d)
+  a <- coef(m1)["log.cylinders."]
+  b <- coef(m2)["log.weight."]
+  return(a * b)
+}
+set.seed(111020003) 
+boot_results <- boot(data = cars_log, statistic = boot_mediation, R = 10000)
+boot_ci <- boot.ci(boot_results, type = "perc")
+print(boot_ci)
+```
+
+Based on 10,000 bootstrap replicates, the 95% confidence interval for this indirect effect is [-0.7647, -0.5986].
+
+Because the 95% confidence interval does not include zero (both the lower and upper bounds are strictly negative), we can conclude that the indirect effect is statistically significant at the alpha = 0.05 level.
+
+* Conclusion: The results strongly support the hypothesis that car weight significantly mediates the relationship between cylinders and MPG. Even though the number of cylinders may not directly influence MPG when car weight is already accounted for, it still has a meaningful indirect impact: having more cylinders leads to a heavier vehicle, which in turn significantly lowers the car's MPG.
+
+### (ii)
+
+```{r}
+library(ggplot2)
+boot_df <- data.frame(Indirect_Effect = boot_results$t)
+ci_lower <- boot_ci$percent[4]
+ci_upper <- boot_ci$percent[5]
+ggplot(boot_df, aes(x = Indirect_Effect)) +
+  geom_density(fill = "#1f77b4", alpha = 0.5) +
+  geom_vline(xintercept = ci_lower, color = "#d62728", linetype = "dashed", linewidth = 1) +
+  geom_vline(xintercept = ci_upper, color = "#d62728", linetype = "dashed", linewidth = 1) +
+  geom_vline(xintercept = indirect_effect, color = "#2ca02c", linewidth = 1.2) +
+  labs(title = "Bootstrap Distribution of the Indirect Effect",
+       subtitle = "Green line: Point Estimate | Red dashed lines: 95% CI",
+       x = "Indirect Effect (log.cylinders. -> log.weight. -> log.mpg.)",
+       y = "Density") +
+  theme_minimal() +
+  theme(plot.title = element_text(hjust = 0.5, face = "bold"),
+        plot.subtitle = element_text(hjust = 0.5))
+```
