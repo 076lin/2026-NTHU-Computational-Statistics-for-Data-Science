@@ -4,7 +4,7 @@
 
 ## HW
 
-All homework description in the Assignment_description fold.
+All homework description in the `Assignment_description` fold.
 
 ## Some errors
 
